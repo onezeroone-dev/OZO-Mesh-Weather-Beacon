@@ -22,8 +22,9 @@ None. Part A (licence) was done 2026-12-19.
 
 ## Next steps
 
-1. **The rename to OZO Mesh Weather Beacon (D7):** draft a short plan for
-   the human's approval covering the rename (GitHub repo, `projects.txt`, clone folder, global project
+1. **The rename to OZO Mesh Weather Beacon (D7):** carry out the approved
+   [rename plan](plans/ozo-mesh-weather-beacon-rename-plan-1.md)
+   (2026-12-19, with the NOAA User-Agent default changed), covering the rename (GitHub repo, `projects.txt`, clone folder, global project
    files, standards tracker, README title, the onezeroone.dev post),
    keeping system identifiers unchanged. Best done before B2 and Part F,
    so the licence and docs edits use the new name. Lawra's licence,
@@ -55,7 +56,6 @@ None. Part A (licence) was done 2026-12-19.
 
 ## Open questions
 
-- Approving the rename plan (step 1).
 - Whether to release after the plan (a version number and `merge-release`);
   a licence change ships in a new version.
 - **OZO Linux Lab:** Debian 13 VM (`ssh ozo-lab-debian13`, Python 3.13) for

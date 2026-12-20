@@ -2,6 +2,17 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-19 (licence and rename, ninth Orchestrator session)
+
+Agents: the consultant, Lawra.
+
+- Lawra's GPL-2.0 versus 3.0 review; the human chose GPL-3.0-only from the
+  next release, with v1.0.0 also offered under it (D6). Wording in the
+  standardize plan, Part A.
+- Lawra found Meshtastic's trademark policy forbids its name in ours; the
+  human chose to rename to OZO Mesh Weather Beacon (D7) and approved the
+  rename plan, with the NOAA User-Agent default changed.
+
 ## 2026-12-19 (standardize plan)
 
 Agents: the consultant, Snakey.

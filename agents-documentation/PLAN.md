@@ -12,7 +12,9 @@ behaviour with the radio, GPS and NWS API mocked.
 
 **2026-12-19:** M1 to M4 are now carried out by the approved
 [standardize plan](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md),
-which supersedes the onboarding plan cited below.
+which supersedes the onboarding plan cited below. Before its licence and
+docs steps: the approved
+[rename plan](plans/ozo-mesh-weather-beacon-rename-plan-1.md) (D7).
 
 Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
@@ -36,5 +38,6 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 | Plan file | Status | Notes |
 |---|---|---|
-| [plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md) | Approved (2026-12-19), current | Supersedes the onboarding plan and absorbs M2 to M4. Only its licence step waits, on the human's GPL-2.0 versus 3.0 conversation with Lawra. |
+| [plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md) | Approved (2026-12-19), current | Supersedes the onboarding plan and absorbs M2 to M4. Licence decided 2026-12-19 (D6); runs after the rename plan. |
+| [plans/ozo-mesh-weather-beacon-rename-plan-1.md](plans/ozo-mesh-weather-beacon-rename-plan-1.md) | Approved (2026-12-19), next | Rename to OZO Mesh Weather Beacon (D7), with the NOAA User-Agent default changed. Named for the new repo name. |
 | `plans/ozo-meshtastic-time-and-weather-onboarding-plan-1.md` | Superseded (2026-12-19), kept for its findings | Written 2026-12-04 by Snakey; awaiting the human's approval |
