@@ -7,24 +7,27 @@ The human approved the **standardize plan**
 which brings the repo up to every house standard before development
 continues. It supersedes the never-approved onboarding plan (kept for its
 findings and test table). Still no project code changed. The human's
-decisions are D2 to D5 in [DECISIONS.md](DECISIONS.md): the Pi runs Python
+decisions are D2 to D7 in [DECISIONS.md](DECISIONS.md): the Pi runs Python
 3.13, the dev venv moves to `.venv/`, deployed dependencies stay unpinned,
-and the licence waits on a GPL-2.0 versus 3.0 conversation with Lawra.
+the next release is GPL-3.0-only (v1.0.0 also offered under it), and the
+project is to be renamed **OZO Mesh Weather Beacon** (Meshtastic's
+trademark policy forbids its name in ours).
 
 On 2026-12-19 Snakey reviewed `check_radios.py` read-only (as a test of
 the team's shared instructions). Findings are below under Part C.
 
 ## Blocker
 
-None. Only the plan's licence step (B2) waits, on Part A.
+None. Part A (licence) was done 2026-12-19.
 
 ## Next steps
 
-1. **Part A, licence:** the human's conversation with Lawra on GPL-2.0
-   versus GPL-3.0 (tracked in Orchestrator `claude/STATUS.md`, step 10),
-   then this repo's licence. Facts for her: the README and v1.0.0 say "GNU
-   General Public License, version 2"; `meshtastic` is GPL-3.0-only and
-   `requests` Apache-2.0.
+1. **The rename to OZO Mesh Weather Beacon (D7):** draft a short plan for
+   the human's approval covering the rename (GitHub repo, `projects.txt`, clone folder, global project
+   files, standards tracker, README title, the onezeroone.dev post),
+   keeping system identifiers unchanged. Best done before B2 and Part F,
+   so the licence and docs edits use the new name. Lawra's licence,
+   header and trademark wording is in the plan, Part A.
 2. **Parts B to F** can start in parallel with step 1 (see the plan):
    `SECURITY.md`, the `.venv/` move, `pyproject.toml`; Snakey's Ruff and mypy
    review with Linny on the unit and scripts; the pytest suite and
@@ -52,7 +55,7 @@ None. Only the plan's licence step (B2) waits, on Part A.
 
 ## Open questions
 
-- The licence (step 1).
+- Approving the rename plan (step 1).
 - Whether to release after the plan (a version number and `merge-release`);
   a licence change ships in a new version.
 - **OZO Linux Lab:** Debian 13 VM (`ssh ozo-lab-debian13`, Python 3.13) for

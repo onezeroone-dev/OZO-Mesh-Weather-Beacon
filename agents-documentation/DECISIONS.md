@@ -47,3 +47,44 @@ supersedes the old one, and note that in the old entry.
   `meshtastic` version.
 - **Revisit if:** an upstream release breaks a deployed Pi, or PaulBlart
   rates the supply-chain risk high (the human decides).
+
+## D6: GPL-3.0-only from the next release; v1.0.0 also offered under it (2026-12-19)
+
+- **Decision (the human, on Lawra's recommendation):** the next release is
+  licensed GPL-3.0-only, following the new house default
+  (`claude/knowledge/copyright-and-licensing.md`). `LICENSE` becomes the
+  unmodified https://www.gnu.org/licenses/gpl-3.0.txt; the README License
+  section and each `.py` file get Lawra's wording (standardize plan, Part A).
+  The README also says the copyright holder makes v1.0.0 available under
+  GPL-3.0-only, so either licence may be used for it.
+- **Why:** `meshtastic` is GPL-3.0-only and `requests`, `tzdata` and
+  `packaging` are Apache-2.0 (or dual); in the FSF's view none combines with
+  GPL-2.0-only. Every dependency fits GPL-3.0 (Lawra read the venv metadata,
+  2026-12-19). v1.0.0's exposure was low and contested (no court has said
+  whether a Python import makes a combined work); the extra offer for
+  v1.0.0 ends the doubt.
+- **Alternatives:** stay GPL-2.0-only with an exception; GPL-3.0-or-later.
+- **Revisit if:** never for v1.0.0 and later (past releases keep their
+  licence); a dependency changes to a licence GPL-3.0 can't take.
+
+## D7: Rename to OZO Mesh Weather Beacon (2026-12-19)
+
+- **Decision (the human):** rename the product and repo so the name no
+  longer contains "Meshtastic". The new name is **OZO Mesh Weather Beacon**
+  (chosen the same day; repo `OZO-Mesh-Weather-Beacon`). The README says
+  it works with Meshtastic.
+- **Why:** Meshtastic's trademark policy (checked by Lawra, 2026-12-19)
+  forbids its marks "in either the primary or secondary branding of any
+  third party product or service names", and its example ("BigCo Project
+  Thing") has this name's shape. The project is young (one onezeroone.dev
+  post, probably one deployment, in Denver), so a rename costs little now.
+- **Backwards compatibility:** system identifiers (`ozo-meshtastic-tw`,
+  install paths, service and user names, config keys) are the public
+  interface and stay unchanged unless the human decides otherwise (even
+  where they still say "meshtastic"); GitHub
+  redirects the old repo URL. The rename also touches `projects.txt`, the
+  clone folder, the global project files, the standards tracker and the
+  onezeroone.dev post.
+- **Alternatives:** ask Meshtastic for permission (one email, refusal
+  possible); keep the name and accept the risk.
+- **Revisit if:** Meshtastic grants a licence for the name.

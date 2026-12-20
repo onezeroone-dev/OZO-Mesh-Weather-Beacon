@@ -37,6 +37,52 @@ keeps them working; anything that can't goes to the human first.
 
 ## Part A: GPL-2.0 or GPL-3.0 (Lawra, then the human)
 
+**Done 2026-12-19.** The human chose GPL-3.0-only from the next release,
+with v1.0.0 also offered under it (DECISIONS.md D6), and decided to rename
+the project to OZO Mesh Weather Beacon (D7). B2 can go ahead. Lawra's wording for B2 (Commela fits it in Part F
+and keeps the v1.0.0 sentence and "sections 15 and 16" intact):
+
+```
+## License
+Copyright (C) 2026 Andy Lievertz.
+
+This program is free software, released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 15 and 16 of the licence. Weather and alert information is relayed from NOAA/NWS and must not be relied on for safety-critical decisions.
+
+Version 1.0.0 was released under the GNU General Public License, version 2 only (GPL-2.0-only). The copyright holder also makes version 1.0.0 available under GPL-3.0-only, so either licence may be used for it.
+```
+
+Header for each `.py` file:
+
+```
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Andy Lievertz
+# This program is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, version 3.
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+# even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details. You should have received a copy of the GNU General Public
+# License along with this program. If not, see <https://www.gnu.org/licenses/>.
+```
+
+Trademarks (Meshtastic and Raspberry Pi checked against the owners' pages
+2026-12-19; Debian and Linux from the house file; NOAA gets non-affiliation
+only, its data is public domain). Still unverified: LoRa (Semtech),
+Waveshare, Seeed, Python, Copilot and VS Code, which the README also names.
+
+```
+## Trademarks
+Meshtastic is a registered trademark of Meshtastic LLC. Raspberry Pi is a trademark of Raspberry Pi Ltd. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations, or by NOAA or the National Weather Service; their names are used only to identify the software, hardware and data sources the service works with.
+```
+
+Lawra's dependency check (venv metadata): `meshtastic` GPL-3.0-only;
+`requests`, `tzdata` Apache-2.0; `certifi` MPL-2.0; `urllib3`,
+`charset-normalizer`, `bleak`, `PyYAML`, `tabulate` MIT; `idna`,
+`protobuf`, `Pypubsub`, `pyserial` BSD; `packaging` Apache-2.0 OR
+BSD-2-Clause; `typing_extensions` PSF-2.0. All fit GPL-3.0. On the Pi,
+`bleak` pulls `dbus-fast` (believed MIT, unverified).
+
+The original brief follows.
+
 The human intended GPL version 2, and v1.0.0 shipped saying "GNU General
 Public License, version 2". But the `meshtastic` library it's built on is
 GPL-3.0-only, and `requests` is Apache-2.0; in the FSF's view neither
