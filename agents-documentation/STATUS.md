@@ -33,6 +33,21 @@ None.
    `ruff format --check .` (excluding `Lib/`, `Scripts/`, `Include/`) and
    `mypy ozo_meshtastic_tw.py check_radios.py`. Record the output in the
    review; don't fix code until the human approves the findings.
+   **Already found (Snakey, 2026-12-19, read-only review of
+   `check_radios.py` only; no tools run):**
+   - **Must fix**, line 140 (checked by the consultant): the `dialout` hint
+     never shows on Linux. pyserial re-raises the `OSError` as
+     `SerialException(errno, ...)` (`serial/serialposix.py:323-325`), a
+     subclass of `IOError`, and Python maps errno 13 to `PermissionError`
+     only when `OSError` itself is called. Check
+     `getattr(exc, "errno", None) == errno.EACCES`, with a test that fails
+     on the current code.
+   - **Should fix:** lines 177 and 181, `exc or type(exc).__name__` never
+     falls back (use `str(exc) or ...`); lines 79-82, `getMyNodeInfo()`
+     returning `None` still prints OK; line 114, the hint says "3D-quality
+     fix" but `read_gpsd` accepts mode 2; no tests for `gps_hint`,
+     `lora_hint`, `run_checks`; no type hints.
+   - **Nit:** lines 47-54 connect to gpsd twice; lines over 88 characters.
 3. M3, comments and documentation pass with Commela: part C of the plan.
 4. M4, test suite: part D of the plan. Tests are a high priority even though
    a suite exists, because coverage is thin.

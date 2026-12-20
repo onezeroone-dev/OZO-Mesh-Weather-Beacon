@@ -97,5 +97,7 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   compatible with 3.13 while development runs 3.14. **Hypothesis**: check with
   `python3 --version` on the Pi, and set `requires-python` accordingly.
 - `meshtastic` may call `sys.exit` on some failures, which is why
-  `check_radios.run_checks` catches `SystemExit`. **Hypothesis**: check the
-  meshtastic source at the pinned version.
+  `check_radios.run_checks` catches `SystemExit`. **Verified** 2026-12-19
+  (Snakey) in meshtastic 2.7.11: with no serial port found,
+  `serial_interface.py:49` calls `util.our_exit`, which calls `sys.exit`
+  (`util.py:324`).
