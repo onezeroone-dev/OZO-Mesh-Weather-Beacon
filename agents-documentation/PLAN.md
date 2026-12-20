@@ -10,6 +10,10 @@ behaviour with the radio, GPS and NWS API mocked.
 
 ## Milestones
 
+**2026-12-19:** M1 to M4 are now carried out by the approved
+[standardize plan](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md),
+which supersedes the onboarding plan cited below.
+
 Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 - [~] **M1: Understand the project**: read the code, scripts, unit file,
@@ -32,4 +36,5 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 | Plan file | Status | Notes |
 |---|---|---|
-| `plans/ozo-meshtastic-time-and-weather-onboarding-plan-1.md` | Draft | Written 2026-12-04 by Snakey; awaiting the human's approval |
+| [plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md) | Approved (2026-12-19), current | Supersedes the onboarding plan and absorbs M2 to M4. Only its licence step waits, on the human's GPL-2.0 versus 3.0 conversation with Lawra. |
+| `plans/ozo-meshtastic-time-and-weather-onboarding-plan-1.md` | Superseded (2026-12-19), kept for its findings | Written 2026-12-04 by Snakey; awaiting the human's approval |

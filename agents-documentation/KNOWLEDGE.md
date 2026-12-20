@@ -94,8 +94,8 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 ## Hypotheses to test
 
 - Raspberry Pi OS on Debian Trixie ships Python 3.13, so the code must stay
-  compatible with 3.13 while development runs 3.14. **Hypothesis**: check with
-  `python3 --version` on the Pi, and set `requires-python` accordingly.
+  compatible with 3.13 while development runs 3.14. **Verified** by the
+  human, 2026-12-19: the Pi runs 3.13 (Trixie); `requires-python = ">=3.13"`.
 - `meshtastic` may call `sys.exit` on some failures, which is why
   `check_radios.run_checks` catches `SystemExit`. **Verified** 2026-12-19
   (Snakey) in meshtastic 2.7.11: with no serial port found,

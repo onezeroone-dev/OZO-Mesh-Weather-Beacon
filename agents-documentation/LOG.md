@@ -2,6 +2,16 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-19 (standardize plan)
+
+Agents: the consultant, Snakey.
+
+- Snakey reviewed `check_radios.py` read-only; one must fix (the `dialout`
+  hint, line 140), checked by the consultant against pyserial's source.
+- The `SystemExit` hypothesis in KNOWLEDGE.md verified (meshtastic 2.7.11).
+- The human approved the standardize plan (D2 to D5); licence waits on a
+  GPL-2.0 versus 3.0 conversation with Lawra.
+
 ## 2026-12-05 (OZO Linux Lab ready)
 
 Agents: the consultant.

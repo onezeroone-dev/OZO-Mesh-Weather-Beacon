@@ -1,6 +1,8 @@
 # OZO Meshtastic Time and Weather: onboarding plan (variant 1)
 
-Written 2026-12-04 by Snakey. Status: draft, awaiting the human's approval.
+Written 2026-12-04 by Snakey. Status: superseded 2026-12-19 by
+[ozo-meshtastic-time-and-weather-standardize-plan-1.md](ozo-meshtastic-time-and-weather-standardize-plan-1.md),
+never approved; kept for its findings and test table.
 
 ## Context
 
