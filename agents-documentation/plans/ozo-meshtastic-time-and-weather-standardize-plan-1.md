@@ -1,5 +1,7 @@
 # OZO Meshtastic Time and Weather: standardize plan (variant 1)
 
+Status: **Approved** 2026-12-19. Not started (STATUS.md).
+
 Written 2026-12-19 by the consultant. Approved by the human
 2026-12-19. Supersedes the unapproved
 [onboarding plan](ozo-meshtastic-time-and-weather-onboarding-plan-1.md),

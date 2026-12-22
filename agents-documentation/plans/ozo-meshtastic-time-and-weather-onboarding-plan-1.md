@@ -1,5 +1,7 @@
 # OZO Meshtastic Time and Weather: onboarding plan (variant 1)
 
+Status: **Superseded** 2026-12-19. Replaced by [the standardize plan](ozo-meshtastic-time-and-weather-standardize-plan-1.md); kept for its findings and test table.
+
 Written 2026-12-04 by Snakey. Status: superseded 2026-12-19 by
 [ozo-meshtastic-time-and-weather-standardize-plan-1.md](ozo-meshtastic-time-and-weather-standardize-plan-1.md),
 never approved; kept for its findings and test table.

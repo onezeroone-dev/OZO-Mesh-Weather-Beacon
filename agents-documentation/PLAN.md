@@ -40,4 +40,4 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 |---|---|---|
 | [plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md](plans/ozo-meshtastic-time-and-weather-standardize-plan-1.md) | Approved (2026-12-19), current | Supersedes the onboarding plan and absorbs M2 to M4. Licence decided 2026-12-19 (D6); runs after the rename plan. |
 | [plans/ozo-mesh-weather-beacon-rename-plan-1.md](plans/ozo-mesh-weather-beacon-rename-plan-1.md) | Approved (2026-12-19), next | Rename to OZO Mesh Weather Beacon (D7), with the NOAA User-Agent default changed. Named for the new repo name. |
-| `plans/ozo-meshtastic-time-and-weather-onboarding-plan-1.md` | Superseded (2026-12-19), kept for its findings | Written 2026-12-04 by Snakey; awaiting the human's approval |
+| `plans/ozo-meshtastic-time-and-weather-onboarding-plan-1.md` | Superseded (2026-12-19), kept for its findings | Written 2026-12-04 by Snakey; never approved |
