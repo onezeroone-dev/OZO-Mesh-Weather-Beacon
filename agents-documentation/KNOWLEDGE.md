@@ -5,30 +5,31 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Environment and commands
 
-- **Test command** (from the repo root, using the on-disk venv on Windows):
-  `Scripts\python.exe -m unittest discover -s tests`. Result on 2026-12-04:
-  `Ran 8 tests ... OK`. **Verified** (2026-12-04, run by Snakey). This is the
-  command in the project README's "Development notes". pytest isn't installed
-  in the venv yet; pytest can run these unittest tests unchanged once it is
-  (**Inferred**).
-- `python -m unittest discover -s tests -t .` fails with "Start directory is
-  not importable", because `tests/` has no `__init__.py`. Use the command
-  above. **Verified** (2026-12-04).
-- The repo root is itself a Windows venv: `Lib/`, `Scripts/`, `Include/` and
-  `pyvenv.cfg` sit next to the source. They're excluded by `.gitignore` and
-  have never been committed (`git log --all --name-only` lists no `Lib/`
-  path). **Verified** (2026-12-04).
-- `pyvenv.cfg` records `version = 3.14.7` and a creation path of
-  `C:\Users\aliev\Git\OZO-Meshtastic-Time-and-Weather` (the repo has since
-  moved under `Git\Orchestrator`). The interpreter still runs and reports
-  Python 3.14.10, because the base install was upgraded in place. **Verified**
-  (2026-12-04). The scripts in `Scripts\` may still point at the old path, so
-  recreate the venv rather than trust it (**Inferred**).
-- The venv contains Windows-only extras pulled in by `meshtastic` (`bleak`,
-  `winrt-*`): meshtastic 2.7.11, requests 2.34.2, tzdata 2026.6. **Verified**
-  (`pip list`, 2026-12-04).
-- Ruff, mypy, uv and pytest aren't installed on this workstation's PATH or in
-  the venv. **Verified** (2026-12-04).
+- **Test command** (from the repo root): `.venv\Scripts\python -m pytest`
+  (Linux: `.venv/bin/python -m pytest`). Setup: `py -3.14 -m venv .venv`, then
+  `.venv\Scripts\python -m pip install -r requirements-dev.txt` (dev tools
+  pinned there; deployed deps in `requirements.txt` stay unpinned, D5).
+  Lint and types: `ruff check .`, `ruff format --check .`, `mypy` (settings
+  in `pyproject.toml`). **Verified** 2026-12-25: Windows 3.14 393 passed,
+  10 skipped (Linux-only installer tests); WSL Debian 3.13.5 403 passed.
+  The old `python -m unittest discover -s tests` still runs the
+  unittest-style tests only. No Python 3.13 on this Windows machine; use WSL
+  Debian or the lab VM for 3.13, on a separate copy (the `/mnt/c` checkout
+  gives git "dubious ownership"; never set `safe.directory`).
+- **Test layout:** `tests/conftest.py` has the fake NWS (`NwsRouter`, host
+  `ozotest-zz-nws.invalid`, fixtures in `tests/fixtures/`); gpsd is a fake
+  socket; the radio is a patched `open_interface`. Installer tests run
+  `install.sh`/`uninstall.sh` under bash with every system command stubbed
+  and `OZO_MTW_ROOT` (a test seam, empty by default) pointing at a temp
+  folder; Linux only.
+- **Never prove an installer test fails by running the old installer for
+  real:** the old scripts have no `OZO_MTW_ROOT` seam, so their `rm -rf`
+  hits real paths (it deleted lab files on 2026-12-25). Use a container.
+- The old root venv (`Lib/`, `Scripts/`, `Include/`, `pyvenv.cfg`) is still
+  on disk, ignored; remove it once the human confirms nothing uses it.
+- Sun and moon expectations come from USNO's API; for Denver query
+  `tz=-7&dst=true` (`tz=-6&dst=true` shifts every time by an hour).
+  **Verified** (Snakey, 2026-12-25).
 - Running a live broadcast needs Linux, `gpsd` and a radio; on Windows,
   `ozo_meshtastic_tw.py --config config.json --dry-run` from an interactive
   terminal exercises the message builder, falling back to the system clock.
@@ -73,11 +74,17 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Pitfalls and fixes
 
-- Config validation doesn't check `schedule.times` entries. A bad value such
-  as `"7:00am"` or `"25:00"` passes `load_config` and then raises in
-  `next_run`, which the service loop calls outside its `try`, so the service
-  exits and systemd restarts it every 30 seconds. **Inferred** from reading
-  `load_config` and `main`; not run.
+- `schedule.times` entries are validated at start (fixed 2026-12-25, M-1):
+  each must parse as `next_run` always parsed it (`int()` either side of one
+  colon, 0-23 and 0-59), so `"7:00"` and `" 07:00 "` still load. A bad entry
+  used to crash-loop the service. **Verified** (tests).
+- **systemd sandbox** (2026-12-25, Linny): `ProtectSystem=strict` etc.;
+  `systemd-analyze security` 2.0. A custom `state_file` outside the state
+  directory needs a `ReadWritePaths=` drop-in. On systemd 257
+  `ProtectClock=yes` didn't restrict devices; it's left out anyway.
+- **meshtasticd's TCP API (port 4403) listens on all IPv4 addresses,
+  unauthenticated, with no bind setting** (PaulBlart, 2026-12-25, from
+  meshtasticd's source); SECURITY.md tells operators to firewall it.
 - Shell scripts must keep LF line endings (README "Development notes").
   **Verified** (stated in the README).
 

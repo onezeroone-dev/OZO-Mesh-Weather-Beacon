@@ -251,11 +251,20 @@ LoRa airtime is shared by every node on the channel, and every broadcast is hear
 
 ## Security notes
 - `/etc/ozo-meshtastic-tw/config.json` is installed root-owned with mode `0640`, readable by the service group only. It may contain the optional NOAA `api_key`.
-- The service runs as the unprivileged `ozo-meshtastic` user, with `dialout` as its primary group for serial access and `ozo-meshtastic` as a supplementary group for config access. The unit also sets `NoNewPrivileges`, `ProtectSystem=full` and `ProtectHome`. It only makes outbound HTTPS requests to NOAA and a local connection to gpsd (and `meshtasticd` in TCP mode); it listens on no ports.
+- The service runs as the unprivileged `ozo-meshtastic` user, with `dialout` as its primary group for serial access and `ozo-meshtastic` as a supplementary group for config access. The unit also sandboxes the service: the operating system is read-only to it except its state directory (`ProtectSystem=strict`), it gets a private `/tmp`, no capabilities, kernel and control-group protections, only Unix, IP and netlink sockets, and the `@system-service` system-call filter (see the comments in the unit file). Serial devices stay accessible on purpose. If you set a custom `state_file` outside `/var/lib/ozo-meshtastic-tw`, the service logs "could not write state file" and the duplicate-broadcast guard is off; allow the folder with `sudo systemctl edit ozo-meshtastic-tw` and a `[Service]` line `ReadWritePaths=<folder>`. It only makes outbound HTTPS requests to NOAA and a local connection to gpsd (and `meshtasticd` in TCP mode); it listens on no ports.
 - Messages contain time, weather, sun and moon data only; the service never sends your coordinates over the mesh. Coordinates are sent to `api.weather.gov` to look up the forecast. Note that the Meshtastic radio itself may broadcast its position according to its own settings, independent of this service.
 
 ## Development notes
-Development happens on Windows (the repo root doubles as a venv); Linux-only pieces (`gpsd`, serial radio, systemd, the shell scripts) cannot be exercised there. Focused automated tests can be run with `python -m unittest discover -s tests`; other changes have been checked with Pylance diagnostics and ad-hoc scripts that mock the NWS, gpsd and Meshtastic interfaces. `ozo_meshtastic_tw.py` imports cleanly without hardware, so `--dry-run` (which falls back to the system clock when gpsd is unreachable) is a quick way to exercise the message builder anywhere. Windows has no time zone database, so `pip install -r requirements.txt` (which includes `tzdata`) is required. Shell scripts must keep LF line endings.
+Development happens on Windows; Linux-only pieces (`gpsd`, serial radio, systemd, the shell scripts) can't be exercised there, so the test suite mocks them. Set up a virtual environment in `.venv` with the development tools:
+
+    py -3.14 -m venv .venv
+    .venv\Scripts\python -m pip install -r requirements-dev.txt
+
+On Linux, use `python3 -m venv .venv` and `.venv/bin/python -m pip install -r requirements-dev.txt`. The project supports Python 3.13 and later.
+
+Run the tests from the repository root with `.venv\Scripts\python -m pytest` (Linux: `.venv/bin/python -m pytest`). The radio, the NWS API, gpsd and the clock are all mocked, so no hardware or network is needed. The installer tests need Linux and bash and are skipped on Windows; `shellcheck` is used if installed. Check style and types with `ruff check .`, `ruff format --check .` and `mypy` from the same environment.
+
+`ozo_meshtastic_tw.py` imports cleanly without hardware, so `--dry-run` (which falls back to the system clock when gpsd is unreachable) is a quick way to exercise the message builder anywhere. Windows has no time zone database, so `tzdata` (in `requirements.txt`) is required. Shell scripts must keep LF line endings.
 
 ## License
 Copyright (C) 2026 Andy Lievertz.
