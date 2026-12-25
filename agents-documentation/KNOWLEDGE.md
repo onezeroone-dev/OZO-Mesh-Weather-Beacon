@@ -108,3 +108,107 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   (Snakey) in meshtastic 2.7.11: with no serial port found,
   `serial_interface.py:49` calls `util.our_exit`, which calls `sys.exit`
   (`util.py:324`).
+
+## Contesta's audit (2026-12-25)
+
+**Verdict: green, sound overall; one test hollow, a few gaps.** Commit `4640306`
+on `development`, clean tree. Every documented command passed on both
+platforms; 65 of 72 mutants were killed.
+
+**Runs** (README "Development notes" commands, run as written):
+
+| Platform | Command | Result | Exit |
+|---|---|---|---|
+| Windows 11, Python 3.14.10, pytest 9.2.0 | `.venv\Scripts\python -m pytest` | 448 passed, 16 skipped (15 "needs Linux and bash", 1 "shellcheck not installed"), 33 subtests passed | 0 |
+| same | `ruff check .` / `ruff format --check .` / `mypy` | all checks passed / 32 files formatted / no issues in 19 files | 0 / 0 / 0 |
+| WSL Debian 13.5, Python 3.13.5, fresh copy in `/tmp`, fresh `.venv` from `requirements-dev.txt`, as root | `.venv/bin/python -m pytest -rs` | 464 passed (installer tests and shellcheck 0.10.0 included) | 0 |
+| same | `ruff check .` / `ruff format --check .` / `mypy` | all checks passed / 21 files formatted / no issues in 19 files | 0 / 0 / 0 |
+
+Each run once; no flakes. No hollow patterns found by scan (no test without
+an assertion, no constant assertion, no `try` in a test, no unexplained
+skips; the only skips are the Linux-only installer tests on Windows).
+
+**Mutants** (each applied alone to a scratch copy; Python on Windows, shell
+in a WSL `/tmp` copy with pytest run as `nobody`, so a broken root prefix
+couldn't touch real paths):
+
+| ID | Change | Result |
+|---|---|---|
+| M01-M10 | `load_config`: `schedule.times` list check and entry check removed; `_parse_hhmm` accepts 24:00 and :60; zero-length window; interval 0; attempts 0; negative delay; post-send delay -0.5 and `true` | all killed |
+| M11-M16 | `next_run`: `>=` for times and window slots; no UTC normalisation (spring-forward gap); yesterday's window ignored; window end inclusive; plain interval in wall-clock arithmetic (fall back) | all killed |
+| M17-M21 | `_fit` exact fit refused, oversize first part dropped, stops at first misfit; `_truncate` with `"replace"`, and by characters not bytes | all killed |
+| M22 | `build_message` default `max_bytes` 200 to 180 | **survived** |
+| M23-M26 | duplicate guard: negative age blocks; default 300 to 30; `--once` records; boundary `<=` | all killed |
+| M27-M33 | API key over http; host-only origin match; no default port; `allow_redirects=True`; relative redirect not joined; key decided once for the original URL; redirect cap +2 | all killed |
+| M34-M38 | `_render_field` without `_clean_text`; other C0 kept; CRLF to two spaces; renderer failures propagate; alerts not deduplicated | all killed |
+| M39, M41-M43 | `read_gpsd`: 2D fix refused; no line cap; mode type unchecked; `RecursionError` not caught | all killed |
+| M40 | `read_gpsd`: `if not chunk: break` disabled (gpsd closing not detected) | **survived** (suite 15 s slower: reads `b""` until the real 15 s deadline) |
+| M44 | `lora_hint`: pyserial `errno.EACCES` branch removed | killed |
+| M45 | `lora_hint`: `isinstance(exc, PermissionError)` branch removed | **survived** |
+| M46-M49 | 429 and 500 not retried; `with_retry` one call short; radio retry resends submitted messages | all killed |
+| M50-M52 | unknown severity dropped; exclude case-sensitive; pressure trend needs 3 h | all killed |
+| M53-M56 | moon reference +12 h, +24 h; moon phase boundaries shifted; sun refraction 90.5 | all killed (M53, M54 by `test_sun_moon.py` alone; M56 only by the golden message tests) |
+| M58 | `build_alert_message` default `max_bytes` 200 to 180 | **survived** |
+| M59 | default `time_zone` UTC to America/Denver | killed |
+| S01-S09 | install.sh: dialout config regrouped; no `-g` for a surviving group; no `--upgrade`; failed radio check continues; no root check (both scripts); uninstall.sh chgrp of any group, chgrp before purge; no world-readable warning | all killed |
+| S10 | uninstall.sh: `systemctl disable --now` to `disable` (service left running) | **survived** |
+| S11 | install.sh: unit file `install` line deleted | killed, but **only by shellcheck** (SC2034, `UNIT_DIR` unused); no behavioural assertion |
+| S12 | install.sh: radio check `runuser -u root` | **survived** |
+| S13 | install.sh: `python3-venv` dropped from `apt-get install` | **survived** |
+| S14 | uninstall.sh: `userdel` never runs | killed |
+
+**Gaps** (who should fix):
+
+- **Hollow, should fix (Snakey):** `tests/test_message_building.py:328`
+  `test_build_message_default_limit_is_200_bytes` can't tell 200 from 180
+  (M22): with its data the output is the same at both limits. Build parts
+  whose join is exactly 200 bytes (and one of 201), call `build_message`
+  without `max_bytes`, and assert the full 200-byte string is kept and the
+  201-byte case drops the last part. Same for `build_alert_message`'s
+  default (M58): an alert text of 200 and 201 bytes, no `max_bytes`, assert
+  exact output. Low operational risk (callers always pass the limit), but the
+  test name claims more than it checks.
+- **Fragile, should fix (Snakey):** `tests/test_gpsd.py:41`, the fake
+  treats an exhausted script as gpsd closing, so `test_connection_closed_raises_runtime_error`
+  (`:141`) passes whether or not `read_gpsd` detects the close (M40). Make
+  an exhausted script fail the test (raise `AssertionError` in `recv`),
+  script the close explicitly as `b""` followed by a usable TPV, and assert
+  `RuntimeError` and that the TPV was never read (`sock.chunks` still holds
+  it). Consider a `time.monotonic` patch so no gpsd test can wait on the real
+  clock.
+- **Missing, should (Snakey):** `lora_hint` with a `PermissionError` that
+  has no errno (`PermissionError("Permission denied")`) must give the
+  dialout hint (M45); today's PermissionError test carries `errno.EACCES`,
+  so the `isinstance` branch is untested.
+- **Missing, should (Linny):** `tests/test_install_scripts.py`, uninstall
+  must stop the service: assert `systemctl disable --now ozo-meshtastic-tw.service`
+  is in the calls (S10), and that it isn't when the `systemctl list-unit-files`
+  stub fails (needs a stub switch).
+- **Missing, should (Linny):** fresh install must copy the unit: assert
+  `install -m 0644 <repo>/systemd/ozo-meshtastic-tw.service <root>/etc/systemd/system/`
+  appears before `systemctl daemon-reload` and `systemctl enable` (S11).
+- **Missing, should (Linny):** the radio check must run as the service user:
+  assert the exact call `runuser -u ozo-meshtastic -- <root>/opt/ozo-meshtastic-tw/venv/bin/python <root>/opt/ozo-meshtastic-tw/check_radios.py --config <root>/etc/ozo-meshtastic-tw/config.json`
+  (S12); as root, the check would hide the dialout problem it exists to find.
+- **Note (Linny):** the `apt-get install` package list isn't asserted (S13);
+  one assertion on the exact call would cover it.
+- **Note (Snakey):** moon quarter tolerance 40-60 % (the code gives 52 and
+  56 at the published quarters) is wide but still killed a 12-hour error in
+  the reference; 6-hour sampling in the cycle test is fine (every phase lasts
+  over 3 days). Phase-boundary placement is pinned only by golden message
+  tests, not by `test_sun_moon.py`.
+- **Note, for Snakey (code, not tests):** `time_zone` isn't validated by
+  `load_config`; a bad zone fails in `main` with `ZoneInfoNotFoundError`
+  (still at startup, before the loop). No test covers that error path.
+
+**What was read:** all of `tests/` in full or by test list plus the files
+the mutants exercised (`test_install_scripts.py`, `test_next_run.py`,
+`test_sun_moon.py`, `test_gpsd.py`, `test_schedule_validation.py`,
+`test_check_radios_hints.py`, `conftest.py`, most of `test_load_config.py`
+read in full; `test_broadcast.py`, `test_nws.py`, `test_message_building.py`,
+`test_modes.py`, `test_check_radios.py`, `test_send_messages.py`,
+`test_service_unit.py`, `test_nws_api_key.py` sampled and judged through the
+mutants); `install.sh`, `uninstall.sh` and the risky parts of
+`ozo_meshtastic_tw.py` and `check_radios.py` in full. Not run: the Debian
+13 lab VM (WSL Debian gave Python 3.13 faithfully), any live test (none
+exist), the real installers.
