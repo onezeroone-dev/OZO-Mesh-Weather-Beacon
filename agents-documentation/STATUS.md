@@ -118,10 +118,10 @@ None.
 12. **Dependabot alerts** are off (I-10); on or off?
 13. **The old root venv** (`Lib/`, `Scripts/`, `Include/`, `pyvenv.cfg`):
     OK to delete?
-15. **`time_zone`:** a bad zone stops the program at startup with a raw
-    `ZoneInfoNotFoundError` (no crash loop past startup? systemd restarts it
-    every 30 s). Validate it in `load_config` with a clear message?
-14. Whether to release after Part F and the rename (a version number and
+14. **`time_zone`:** a bad zone stops the program at startup with a raw
+    `ZoneInfoNotFoundError` (under systemd it restarts every 30 s, like any
+    startup error). Validate it in `load_config` with a clearer message?
+15. Whether to release after Part F and the rename (a version number and
     `merge-release`).
 
 ## Done but unverified
