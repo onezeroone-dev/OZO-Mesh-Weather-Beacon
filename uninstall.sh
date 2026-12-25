@@ -2,8 +2,12 @@
 # Reverse install.sh. Run with sudo. Pass --purge to also delete /etc/ozo-meshtastic-tw (your config).
 # The apt packages (python3, python3-venv, gpsd) are left installed; other software may depend on them.
 set -euo pipefail
-DEST=/opt/ozo-meshtastic-tw
-CONF=/etc/ozo-meshtastic-tw
+# OZO_MTW_ROOT prefixes every installed path; it is only for the automated tests and is empty otherwise.
+ROOT="${OZO_MTW_ROOT:-}"
+DEST="$ROOT/opt/ozo-meshtastic-tw"
+CONF="$ROOT/etc/ozo-meshtastic-tw"
+STATE="$ROOT/var/lib/ozo-meshtastic-tw"
+UNIT_DIR="$ROOT/etc/systemd/system"
 UNIT=ozo-meshtastic-tw.service
 
 PURGE=0
@@ -13,14 +17,20 @@ case "${1:-}" in
   *) echo "Usage: $0 [--purge]" >&2; exit 2 ;;
 esac
 
+# Determine if the script is running as root
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Run this uninstaller as root, for example: sudo $0" >&2
+  exit 1
+fi
+
 if systemctl list-unit-files "$UNIT" >/dev/null 2>&1; then
   systemctl disable --now "$UNIT" 2>/dev/null || true
 fi
-rm -f "/etc/systemd/system/$UNIT"
+rm -f "$UNIT_DIR/$UNIT"
 systemctl daemon-reload
 systemctl reset-failed "$UNIT" 2>/dev/null || true
 
-rm -rf "$DEST" /var/lib/ozo-meshtastic-tw
+rm -rf "$DEST" "$STATE"
 if id ozo-meshtastic >/dev/null 2>&1; then
   userdel ozo-meshtastic
 fi
