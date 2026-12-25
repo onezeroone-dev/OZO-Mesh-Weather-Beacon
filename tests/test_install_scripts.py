@@ -52,6 +52,7 @@ case "$(basename "$0")" in
     esac ;;
   stat) echo "$STUB_STAT_GROUP" ;;
   runuser) exit "$STUB_RUNUSER_RC" ;;
+  pip) if [ "$1" = "freeze" ]; then printf '%s\\n' "$STUB_FREEZE"; fi ;;
   systemctl) if [ "$1" = "list-unit-files" ]; then exit "$STUB_UNIT_MISSING"; fi ;;
 esac
 exit 0
@@ -68,6 +69,13 @@ class ScriptTextTests(unittest.TestCase):
                 self.assertNotIn(b"\r", data, "shell scripts must keep LF line endings")
                 self.assertTrue(data.startswith(b"#!/usr/bin/env bash\n"))
                 self.assertIn(b"\nset -euo pipefail\n", data)
+
+    def test_scripts_carry_the_licence_header(self):
+        for name in SCRIPTS:
+            lines = (REPO / name).read_text(encoding="utf-8").splitlines()
+            with self.subTest(script=name):
+                self.assertEqual(lines[1], "# SPDX-License-Identifier: GPL-3.0-only")
+                self.assertEqual(lines[2], "# Copyright (C) 2026 Andy Lievertz")
 
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck not installed")
     def test_shellcheck_clean(self):
@@ -98,6 +106,7 @@ class ScriptBehaviourTests(unittest.TestCase):
             "STUB_STAT_GROUP": "ozo-meshtastic",
             "STUB_RUNUSER_RC": "0",
             "STUB_UNIT_MISSING": "0",
+            "STUB_FREEZE": "meshtastic==2.7.0\nrequests==2.33.0",
         }
 
     def _executable(self, path, text):
@@ -198,15 +207,74 @@ class ScriptBehaviourTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse([c for c in calls if c.startswith("chgrp")])
 
-    def test_upgrade_warns_about_a_world_readable_config(self):
+    def test_upgrade_removes_world_read_from_the_config(self):
+        # The config holds the location, an email address and any API key: other users lose read access, and
+        # the installer says so. Owner and group bits stay as they were.
+        for before, after in ((0o644, 0o640), (0o604, 0o600), (0o664, 0o660)):
+            with self.subTest(mode=oct(before)):
+                config = self._existing_config(mode=before)
+                result, _ = self._run("install.sh")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stat.S_IMODE(config.stat().st_mode), after)
+                self.assertIn(f"Every user could read {config}; removed their read access", result.stdout)
+                shutil.rmtree(config.parent)
+
+    def test_upgrade_leaves_a_private_config_mode_alone(self):
+        config = self._existing_config(mode=0o640)
+        result, _ = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o640)
+        self.assertNotIn("Every user could read", result.stdout + result.stderr)
+
+    def test_world_readable_config_after_uninstall_gets_both_repairs(self):
+        # A config kept by uninstall.sh may have lost its group; both the group repair and the o-r repair apply.
         config = self._existing_config(mode=0o644)
-        result, _ = self._run("install.sh")
+        result, calls = self._run("install.sh", STUB_STAT_GROUP="UNKNOWN")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"every user can read {config}", result.stderr)
-        config.chmod(0o640)
-        result, _ = self._run("install.sh")
+        self.assertIn(f"chgrp ozo-meshtastic {config}", calls)
+        self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o640)
+
+    def _record(self, suffix=""):
+        return self.root / f"opt/ozo-meshtastic-tw/requirements-installed.txt{suffix}"
+
+    def test_install_records_the_installed_versions(self):
+        result, calls = self._run("install.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("every user can read", result.stderr)
+        record = self._record()
+        self.assertEqual(record.read_text(encoding="utf-8"), "meshtastic==2.7.0\nrequests==2.33.0\n")
+        # Readable by everyone, writable only by its owner (root on a real install).
+        self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
+        # --all keeps pip itself in the record; pip runs as root, so its own fixes matter.
+        self.assertIn("pip freeze --all", calls)
+        pip_install = next(i for i, c in enumerate(calls) if c.startswith("pip install"))
+        self.assertLess(pip_install, calls.index("pip freeze --all"))
+        self.assertFalse(self._record(".previous").exists(), "a first install has nothing to compare")
+        self.assertFalse(self._record(".new").exists())
+
+    def test_install_record_replaces_a_tightened_record_mode(self):
+        # Whatever mode an old record had, the new one is 0644 (not group- or world-writable).
+        record = self._record()
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text("old==1\n", encoding="utf-8")
+        record.chmod(0o666)
+        result, _ = self._run("install.sh", STUB_FREEZE="old==1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
+
+    def test_upgrade_keeps_the_record_from_before_the_last_change(self):
+        result, _ = self._run("install.sh", STUB_FREEZE="requests==2.33.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self._run("install.sh", STUB_FREEZE="requests==2.34.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("The installed Python packages changed", result.stdout)
+        self.assertEqual(self._record().read_text(encoding="utf-8"), "requests==2.34.0\n")
+        self.assertEqual(self._record(".previous").read_text(encoding="utf-8"), "requests==2.33.0\n")
+        # A re-run that changes nothing keeps .previous, so it still shows what the last upgrade changed.
+        result, _ = self._run("install.sh", STUB_FREEZE="requests==2.34.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("packages changed", result.stdout)
+        self.assertEqual(self._record(".previous").read_text(encoding="utf-8"), "requests==2.33.0\n")
+        self.assertFalse(self._record(".new").exists())
 
     def test_failed_radio_check_does_not_install_unit(self):
         result, calls = self._run("install.sh", STUB_RUNUSER_RC="1")

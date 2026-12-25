@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Andy Lievertz
+# This program is free software: you can redistribute it and/or modify it under the terms of the
+# GNU General Public License as published by the Free Software Foundation, version 3.
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+# even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details. You should have received a copy of the GNU General Public
+# License along with this program. If not, see <https://www.gnu.org/licenses/>.
 # Install as a systemd service on Debian-based Linux. Run with sudo.
 # Re-running it upgrades an existing install and keeps the existing config.
 set -euo pipefail
@@ -36,6 +44,18 @@ install -m 0644 "$SRC/ozo_meshtastic_tw.py" "$SRC/check_radios.py" "$SRC/require
 python3 -m venv "$DEST/venv"
 # --upgrade: re-running the installer takes the newest versions requirements.txt allows, security fixes included.
 "$DEST/venv/bin/pip" install --upgrade -r "$DEST/requirements.txt"
+# Record the exact versions now in the venv (pip included), for pip-audit and to show what an upgrade changed.
+# The record is root's and readable by everyone (it holds only package names and versions); the record from
+# before the last change is kept beside it as .previous.
+FREEZE="$DEST/requirements-installed.txt"
+"$DEST/venv/bin/pip" freeze --all > "$FREEZE.new"
+chmod 0644 "$FREEZE.new"
+# Determine if this run changed the installed versions
+if [ -f "$FREEZE" ] && ! cmp -s "$FREEZE" "$FREEZE.new"; then
+  mv -f "$FREEZE" "$FREEZE.previous"
+  echo "The installed Python packages changed; the old list is in $FREEZE.previous."
+fi
+mv -f "$FREEZE.new" "$FREEZE"
 # Determine if a config already exists
 if [ ! -f "$CONF/config.json" ]; then
   install -m 0640 -o root -g ozo-meshtastic "$SRC/config.example.json" "$CONF/config.json"
@@ -50,7 +70,8 @@ else
   fi
   # Determine if every user on the machine can read the config (it holds the location, an email address and any API key)
   if [ -n "$(find "$CONF/config.json" -maxdepth 0 -perm -o=r)" ]; then
-    echo "Warning: every user can read $CONF/config.json; to restrict it: chmod o-r $CONF/config.json" >&2
+    chmod o-r "$CONF/config.json"
+    echo "Every user could read $CONF/config.json; removed their read access (chmod o-r)."
   fi
 fi
 # Verify GPS and LoRa access as the service user; abort before installing the service if it fails.
