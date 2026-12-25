@@ -1,4 +1,6 @@
-# OZO Meshtastic Time and Weather
+# OZO Mesh Weather Beacon
+
+OZO Mesh Weather Beacon broadcasts GPS time and NOAA weather over a Meshtastic mesh. It works with Meshtastic radios, and it was called OZO Meshtastic Time and Weather until v1.0.0.
 
 ## Description
 A service for a Linux host that reads the current time from GPS, fetches local weather from the NOAA/NWS API, and broadcasts both on the local Meshtastic mesh on a schedule. If GPS time is unavailable and both fixed coordinates are configured, it falls back to the system clock and uses the fixed location.
@@ -145,7 +147,7 @@ Logs: `journalctl -u ozo-meshtastic-tw`. Each broadcast cycle ends with one summ
 OZO does not wait for an acknowledgment, and `status=ok` does not confirm that another node received the message; verify reception on a second node.
 
 ## Upgrading
-Stop the service with `sudo systemctl stop ozo-meshtastic-tw` and close other radio clients before upgrading, because the installer checks the radio. Download the [latest release](https://github.com/onezeroone-dev/OZO-Meshtastic-Time-and-Weather/releases) and re-run `sudo ./install.sh`. It refreshes the code and Python dependencies in `/opt/ozo-meshtastic-tw` and keeps your existing `/etc/ozo-meshtastic-tw/config.json`, so compare it with the new `config.example.json` for added settings (missing optional keys use defaults). After a successful install, start the service with `sudo systemctl start ozo-meshtastic-tw` and check its journal.
+Stop the service with `sudo systemctl stop ozo-meshtastic-tw` and close other radio clients before upgrading, because the installer checks the radio. Download the [latest release](https://github.com/onezeroone-dev/OZO-Mesh-Weather-Beacon/releases) and re-run `sudo ./install.sh`. It refreshes the code and Python dependencies in `/opt/ozo-meshtastic-tw` and keeps your existing `/etc/ozo-meshtastic-tw/config.json`, so compare it with the new `config.example.json` for added settings (missing optional keys use defaults). After a successful install, start the service with `sudo systemctl start ozo-meshtastic-tw` and check its journal.
 
 ## Checking the radios (`check_radios.py`)
 `check_radios.py` checks GPS and the Meshtastic radio using the same connection code and settings as the service. It transmits nothing.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Bring OZO Meshtastic Time and Weather up to the team's quality bar without
+Bring OZO Mesh Weather Beacon (then OZO Meshtastic Time and Weather) up to the team's quality bar without
 breaking existing installs: the code is understood and reviewed, its comments
 and docs are accurate and readable, the environment and dependencies are
 defined and reproducible, and an automated test suite covers the main

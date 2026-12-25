@@ -1,6 +1,6 @@
 # Rename OZO Meshtastic Time and Weather to OZO Mesh Weather Beacon
 
-Status: **Approved** 2026-12-19. Not started; runs after the standardize plan (DECISIONS D7).
+Status: **Steps 1-3 done** 2026-12-25 (GitHub repo, clone folder, Orchestrator files, README, docs; step 3.2-3.3 code by Snakey). Step 2.3 (a clone on the OZO Linux Lab VM, if any) not checked; the GitHub redirect keeps it working. Step 4 waits for the next release.
 
 **Approved by the human 2026-12-19**, with the NOAA User-Agent change (step 3.3). Decision: the repo's
 DECISIONS.md, D7. Why: Meshtastic's trademark policy forbids its marks in

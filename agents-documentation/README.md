@@ -1,4 +1,4 @@
-# Agent documentation: OZO Meshtastic Time and Weather
+# Agent documentation: OZO Mesh Weather Beacon
 
 A Python service for Linux (tested on a Raspberry Pi Zero W) that reads the
 time from a GPS through `gpsd`, fetches weather and alerts from the US National
