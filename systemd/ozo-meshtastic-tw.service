@@ -1,5 +1,5 @@
 [Unit]
-Description=OZO Meshtastic Time and Weather broadcaster
+Description=OZO Mesh Weather Beacon broadcaster
 After=network-online.target gpsd.service
 Wants=network-online.target gpsd.service
 

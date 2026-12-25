@@ -147,8 +147,20 @@ def test_get_weather_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     app.get_weather(1.5, -2.25, {}, {"alerts"})
     url, headers, timeout = router.calls[0]
     assert url == "https://api.weather.gov/alerts/active?point=1.5000,-2.2500"
-    assert headers["User-Agent"] == "OZO-Meshtastic-Time-and-Weather"
+    assert headers["User-Agent"] == "OZO-Mesh-Weather-Beacon"
     assert timeout == 20
+
+
+def test_get_weather_keeps_a_configured_user_agent(nws: NwsRouter) -> None:
+    # Configs written before the rename (D7) set their own user_agent; it must be sent unchanged
+    app.get_weather(
+        LAT, LON, NOAA | {"user_agent": "OZO-Meshtastic-Time-and-Weather (ozotest@example.invalid)"}, {"alerts"}
+    )
+    assert nws.calls[0][1]["User-Agent"] == "OZO-Meshtastic-Time-and-Weather (ozotest@example.invalid)"
+
+
+def test_example_config_user_agent_names_the_product(example_config: dict[str, Any]) -> None:
+    assert example_config["noaa"]["user_agent"] == "OZO-Mesh-Weather-Beacon (you@example.com)"
 
 
 def test_get_weather_sends_the_api_key_but_never_logs_it(nws: NwsRouter, caplog: pytest.LogCaptureFixture) -> None:

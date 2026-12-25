@@ -13,13 +13,17 @@ from pathlib import Path
 UNIT_PATH = Path(__file__).resolve().parent.parent / "systemd" / "ozo-meshtastic-tw.service"
 
 
-def load_service():
+def load_unit():
     # strict=False: systemd allows a key more than once (SystemCallFilter=), and configparser keeps the last
     unit = configparser.ConfigParser(interpolation=None, strict=False)
     unit.optionxform = str  # type: ignore[method-assign,assignment]  # systemd keys are case-sensitive
     with UNIT_PATH.open(encoding="utf-8") as file:
         unit.read_file(file)
-    return unit["Service"]
+    return unit
+
+
+def load_service():
+    return load_unit()["Service"]
 
 
 def service_values(key):
@@ -36,6 +40,10 @@ def service_values(key):
 
 
 class ServiceUnitTests(unittest.TestCase):
+    def test_description_names_the_product(self):
+        # Cosmetic (D7): the description shows in systemctl status; the unit's file name stays
+        self.assertEqual(load_unit()["Unit"]["Description"], "OZO Mesh Weather Beacon broadcaster")
+
     def test_service_has_config_and_serial_access_groups(self):
         service = load_service()
         self.assertEqual(service["User"], "ozo-meshtastic")

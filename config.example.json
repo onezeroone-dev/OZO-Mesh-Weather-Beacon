@@ -19,7 +19,7 @@
   "noaa": {
     "api_url": "https://api.weather.gov",
     "api_key": "",
-    "user_agent": "OZO-Meshtastic-Time-and-Weather (you@example.com)",
+    "user_agent": "OZO-Mesh-Weather-Beacon (you@example.com)",
     "timeout_seconds": 20
   },
   "message": {

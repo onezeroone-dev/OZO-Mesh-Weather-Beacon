@@ -625,7 +625,7 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
     """
     # Build the request headers; the API key, if configured, is added per request, only for the configured host
     headers = {
-        "User-Agent": noaa.get("user_agent", "OZO-Meshtastic-Time-and-Weather"),
+        "User-Agent": noaa.get("user_agent", "OZO-Mesh-Weather-Beacon"),
         "Accept": "application/geo+json",
     }
     # Get the request settings
