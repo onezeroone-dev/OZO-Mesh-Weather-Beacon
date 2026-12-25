@@ -114,9 +114,16 @@ class ScriptBehaviourTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8", newline="\n")
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-    def _run(self, script, *args, **env):
+    def _run(self, script, *args, umask=-1, **env):
+        # umask: the script's umask (-1 keeps the test process's own), so a mode the script must set itself
+        # doesn't pass by luck of the default 022.
         result = subprocess.run(
-            ["bash", str(REPO / script), *args], check=False, env={**self.env, **env}, capture_output=True, text=True
+            ["bash", str(REPO / script), *args],
+            check=False,
+            env={**self.env, **env},
+            capture_output=True,
+            text=True,
+            umask=umask,
         )
         calls = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
         return result, calls
@@ -257,12 +264,19 @@ class ScriptBehaviourTests(unittest.TestCase):
         return self.root / f"opt/ozo-meshtastic-tw/requirements-installed.txt{suffix}"
 
     def test_install_records_the_installed_versions(self):
+        record = self._record()
+        # Readable by everyone, writable only by its owner (root on a real install), whatever root's umask is.
+        for umask in (0o077, 0o000):
+            with self.subTest(umask=oct(umask)):
+                record.unlink(missing_ok=True)
+                result, _ = self._run("install.sh", umask=umask)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
+        self.log.unlink()
+        record.unlink()
         result, calls = self._run("install.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
-        record = self._record()
         self.assertEqual(record.read_text(encoding="utf-8"), "meshtastic==2.7.0\nrequests==2.33.0\n")
-        # Readable by everyone, writable only by its owner (root on a real install).
-        self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
         # --all keeps pip itself in the record; pip runs as root, so its own fixes matter.
         self.assertIn("pip freeze --all", calls)
         pip_install = max(i for i, c in enumerate(calls) if c.startswith("pip install"))
@@ -270,15 +284,18 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.assertFalse(self._record(".previous").exists(), "a first install has nothing to compare")
         self.assertFalse(self._record(".new").exists())
 
-    def test_install_record_replaces_a_tightened_record_mode(self):
-        # Whatever mode an old record had, the new one is 0644 (not group- or world-writable).
+    def test_install_record_replaces_a_world_writable_record(self):
+        # Whatever mode an old record had, and whatever root's umask is, the new one is 0644 (not group- or
+        # world-writable).
         record = self._record()
         record.parent.mkdir(parents=True, exist_ok=True)
-        record.write_text("old==1\n", encoding="utf-8")
-        record.chmod(0o666)
-        result, _ = self._run("install.sh", STUB_FREEZE="old==1")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
+        for umask in (0o077, 0o000):
+            with self.subTest(umask=oct(umask)):
+                record.write_text("old==1\n", encoding="utf-8")
+                record.chmod(0o666)
+                result, _ = self._run("install.sh", umask=umask, STUB_FREEZE="old==1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
 
     def test_upgrade_keeps_the_record_from_before_the_last_change(self):
         result, _ = self._run("install.sh", STUB_FREEZE="requests==2.33.0")
