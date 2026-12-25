@@ -88,3 +88,35 @@ supersedes the old one, and note that in the old entry.
 - **Alternatives:** ask Meshtastic for permission (one email, refusal
   possible); keep the name and accept the risk.
 - **Revisit if:** Meshtastic grants a licence for the name.
+
+## D8: Answers to the standardize plan's open questions (2026-12-25)
+
+- **Decision (the human, on the consultant's recommendations):**
+  1. **M-3:** the installer writes a `pip freeze` record in
+     `/opt/ozo-meshtastic-tw`, and SECURITY.md advises `pip-audit`.
+     `--only-binary=:all:` waits for the bench check (armhf wheels untested).
+  2. Re-running `install.sh` upgrades the Python deps (`--upgrade`):
+     confirmed. The freeze record shows what changed.
+  3. `ProtectSystem=strict` stays; a custom `state_file` needs a
+     `ReadWritePaths=` drop-in (documented).
+  4. The `OZO_MTW_ROOT` installer test seam is accepted.
+  5. `schedule.times` as a JSON object is accepted again (keys used as
+     times, as v1.0.0 did) with a deprecation warning, for backwards
+     compatibility.
+  6. A fixed time fires once only, also in the repeated autumn hour.
+  7. A dropped malformed NWS field keeps `status=ok` (WARNING logged); no
+     new status value, so log parsers keep working.
+  8. `check_radios`: a radio whose `getMyNodeInfo()` is None reports WARN.
+  9. Mesh text also loses C1 controls and bidi overrides.
+  10. `noaa.api_key` goes only to `api_url`'s own host (strict rule kept).
+  11. I-7: the installer also removes world read (`chmod o-r`) from an
+      existing config, and logs it.
+  12. Dependabot alerts on.
+  13. The old root venv is deleted (done 2026-12-25).
+  14. `time_zone` is validated in `load_config` with a clear message.
+  15. Release: decided after Part F and the rename; the bench check comes
+      first.
+- **Why:** backwards compatibility first (5, 7), cheap hardening where the
+  cost is low (1, 9, 11, 12, 14), and an audit trail for upgrades (1, 2).
+- **Revisit if:** the bench check shows armhf wheels for every dependency
+  (then reconsider `--only-binary`).
