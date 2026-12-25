@@ -224,3 +224,17 @@ equivalent: Meshtastic reserves node numbers 0-3, mesh.proto and
 firmware `NodeDB.cpp` `NUM_RESERVED`), S09 (record `chmod 0644`; closed by
 Linny in d7bfe96 with umask 077/000 subtests). Gap M2 (D8.7 `status=ok`
 end to end) closed by Snakey in 35a0992.
+
+Mutants (each alone, scratch copies): P01 deprecation warning demoted to
+debug, P02 dict converted locally but config keeps the dict, P03 values
+used instead of keys, P04 `fold=local.fold`, P06 `fold=1`, P07-P09 one
+bidi range or U+061C dropped, P10 C1 range short by U+0084, P11 NEL not
+spaced, P12 U+2029 not spaced, P13/P14 TypeError/ValueError not caught in
+the `time_zone` check, P15 check removed, P16 empty zone becomes UTC, P18
+LoRa WARN on stdout, P19 no return after WARN, P20 `info.get("user", {})`,
+P21 WARN as failure: all killed. S01 `o-r`, S02 `-perm -o=r`, S03
+`-perm -o=rwx`, S04 `chmod 0640`, S05 no pip upgrade, S06 no `--upgrade`
+on pip, S07 no `.previous`, S08 rotate without `cmp`, S10 freeze without
+`--all`, S11/S12 log lines removed, S13 `cp` for `mv`: all killed.
+Survived: P05, P17 (equivalent), S09 (now killed). Follow-up mutants by
+Snakey on M2: `partial` status, INFO instead of WARNING: both killed.

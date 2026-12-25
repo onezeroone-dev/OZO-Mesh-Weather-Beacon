@@ -1,6 +1,6 @@
 # OZO Meshtastic Time and Weather: standardize plan (variant 1)
 
-Status: **Approved** 2026-12-19. Not started (STATUS.md).
+Status: **Done** 2026-12-25 (Parts A-F; the human's answers to its open questions are D8).
 
 Written 2026-12-19 by the consultant. Approved by the human
 2026-12-19. Supersedes the unapproved

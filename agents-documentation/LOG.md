@@ -2,6 +2,21 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-25 (evening: open questions, rename, Part F)
+
+- Agents: consultant, Snakey (four jobs), Linny (three), Contesta, Commela
+- The human answered all open questions with the consultant's
+  recommendations (D8 1-15), then three more from the teammates' findings
+  (16-18). Snakey and Linny implemented them; Contesta's re-run and delta
+  audit (34 mutants, KNOWLEDGE.md) found two gaps, both closed.
+- Rename done: GitHub repo, clone folder (a VS Code window held it open
+  until the human closed it), Orchestrator files, README, User-Agent
+  default, unit Description, `pyproject.toml` name.
+- Commela's Part F: README, comments, Trademarks, Acknowledgements.
+  Snakey showed open question 6 rested on a wrong analysis (old code
+  already fired once). Snakey's WSL slip (tarball into `~`) cleaned up;
+  pitfall updated in Orchestrator.
+
 ## 2026-12-25 (standardize plan Parts B to E, overnight, independent)
 
 - Agents: consultant, Snakey (three jobs), Linny (two), PaulBlart, Contesta
