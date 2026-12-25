@@ -316,3 +316,28 @@ def test_a_malformed_forecast_period_still_sends_the_time_and_the_alert(nws: Nws
         "2026-12-25 12:00 MST | GPS time",
         "ALERT: Winter Storm Warning, Wind Advisory, Special Weather Statement",
     ]
+
+
+def test_a_malformed_field_keeps_status_ok_and_logs_a_warning(nws: NwsRouter, caplog: pytest.LogCaptureFixture) -> None:
+    # D8.7: a field dropped for malformed NWS data is a WARNING; the summary stays status=ok (no new status value),
+    # so log parsers keep working
+    caplog.set_level(logging.INFO)
+    hourly = load_fixture("forecast_hourly.json")
+    for period in hourly["properties"]["periods"]:
+        del period["windDirection"]
+    nws.overrides[f"{GRID}/forecast/hourly"] = hourly
+    with patch.object(app, "read_gpsd", return_value=FIX), patch.object(app, "send_messages") as send:
+        app.broadcast_once(base_cfg(), DENVER)
+    send.assert_called_once_with(
+        {},
+        ["2026-12-25 12:00 MST | GPS time", "ALERT: Winter Storm Warning, Wind Advisory, Special Weather Statement"],
+        1,
+        0.0,
+    )
+    lines = summaries(caplog)
+    assert len(lines) == 1
+    assert lines[0].startswith("broadcast summary: status=ok ")
+    assert " failed=-" in lines[0]
+    assert lines[0] == "broadcast summary: status=ok messages=2 bytes=31/69 time_source=GPS time failed=-"
+    warnings = [(r.levelname, r.getMessage()) for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings == [("WARNING", "message field conditions omitted: KeyError: 'windDirection'")]
