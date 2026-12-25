@@ -258,7 +258,11 @@ LoRa airtime is shared by every node on the channel, and every broadcast is hear
 Development happens on Windows (the repo root doubles as a venv); Linux-only pieces (`gpsd`, serial radio, systemd, the shell scripts) cannot be exercised there. Focused automated tests can be run with `python -m unittest discover -s tests`; other changes have been checked with Pylance diagnostics and ad-hoc scripts that mock the NWS, gpsd and Meshtastic interfaces. `ozo_meshtastic_tw.py` imports cleanly without hardware, so `--dry-run` (which falls back to the system clock when gpsd is unreachable) is a quick way to exercise the message builder anywhere. Windows has no time zone database, so `pip install -r requirements.txt` (which includes `tzdata`) is required. Shell scripts must keep LF line endings.
 
 ## License
-This project is licensed under the GNU General Public License, version 2. See the [LICENSE](LICENSE) file for the full text. It is distributed in the hope that it will be useful, but without any warranty. Weather and alert information is relayed from NOAA/NWS and must not be relied on for safety-critical decisions.
+Copyright (C) 2026 Andy Lievertz.
+
+This program is free software, released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 15 and 16 of the licence. Weather and alert information is relayed from NOAA/NWS and must not be relied on for safety-critical decisions.
+
+Version 1.0.0 was released under the GNU General Public License, version 2 only (GPL-2.0-only). The copyright holder also makes version 1.0.0 available under GPL-3.0-only, so either licence may be used for it.
 
 ## Attribution
 - Weather data: [NOAA National Weather Service API](https://www.weather.gov/documentation/services-web-api) (`api.weather.gov`).
