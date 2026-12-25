@@ -52,6 +52,7 @@ case "$(basename "$0")" in
     esac ;;
   stat) echo "$STUB_STAT_GROUP" ;;
   runuser) exit "$STUB_RUNUSER_RC" ;;
+  systemctl) if [ "$1" = "list-unit-files" ]; then exit "$STUB_UNIT_MISSING"; fi ;;
 esac
 exit 0
 """
@@ -96,6 +97,7 @@ class ScriptBehaviourTests(unittest.TestCase):
             "STUB_GROUP_MISSING": "2",
             "STUB_STAT_GROUP": "ozo-meshtastic",
             "STUB_RUNUSER_RC": "0",
+            "STUB_UNIT_MISSING": "0",
         }
 
     def _executable(self, path, text):
@@ -242,6 +244,42 @@ class ScriptBehaviourTests(unittest.TestCase):
                 result, calls = self._run("uninstall.sh", *args, STUB_STAT_GROUP=group)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse([c for c in calls if c.startswith("chgrp")])
+
+    def test_install_installs_the_listed_packages(self):
+        result, calls = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("apt-get install -y python3 python3-venv gpsd", calls)
+
+    def test_fresh_install_copies_unit_before_reload_and_enable(self):
+        result, calls = self._run("install.sh", STUB_USER_MISSING="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        unit_copy = f"install -m 0644 {REPO}/systemd/ozo-meshtastic-tw.service {self.root}/etc/systemd/system/"
+        self.assertIn(unit_copy, calls)
+        self.assertLess(calls.index(unit_copy), calls.index("systemctl daemon-reload"))
+        self.assertLess(
+            calls.index("systemctl daemon-reload"), calls.index("systemctl enable ozo-meshtastic-tw.service")
+        )
+
+    def test_radio_check_runs_as_the_service_user(self):
+        # As root, the check would hide the dialout permission problem it exists to find.
+        result, calls = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dest = f"{self.root}/opt/ozo-meshtastic-tw"
+        expected = (
+            f"runuser -u ozo-meshtastic -- {dest}/venv/bin/python {dest}/check_radios.py"
+            f" --config {self.root}/etc/ozo-meshtastic-tw/config.json"
+        )
+        self.assertEqual([c for c in calls if c.startswith("runuser")], [expected])
+
+    def test_uninstall_stops_and_disables_an_installed_service(self):
+        result, calls = self._run("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("systemctl disable --now ozo-meshtastic-tw.service", calls)
+        # With no unit file known to systemd, there is nothing to disable.
+        self.log.unlink()
+        result, calls = self._run("uninstall.sh", STUB_UNIT_MISSING="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([c for c in calls if c.startswith("systemctl disable")])
 
 
 if __name__ == "__main__":
