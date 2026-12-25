@@ -42,6 +42,9 @@ fi
 install -d "$DEST" "$CONF"
 install -m 0644 "$SRC/ozo_meshtastic_tw.py" "$SRC/check_radios.py" "$SRC/requirements.txt" "$DEST/"
 python3 -m venv "$DEST/venv"
+# pip first: the venv starts with the system's bundled pip, which is often older than PyPI's and has known
+# vulnerabilities, and that pip runs as root for the next step.
+"$DEST/venv/bin/pip" install --upgrade pip
 # --upgrade: re-running the installer takes the newest versions requirements.txt allows, security fixes included.
 "$DEST/venv/bin/pip" install --upgrade -r "$DEST/requirements.txt"
 # Record the exact versions now in the venv (pip included), for pip-audit and to show what an upgrade changed.
@@ -68,10 +71,11 @@ else
     chgrp ozo-meshtastic "$CONF/config.json"
     echo "Changed the group of $CONF/config.json from $CONF_GROUP to ozo-meshtastic so the service can read it."
   fi
-  # Determine if every user on the machine can read the config (it holds the location, an email address and any API key)
-  if [ -n "$(find "$CONF/config.json" -maxdepth 0 -perm -o=r)" ]; then
-    chmod o-r "$CONF/config.json"
-    echo "Every user could read $CONF/config.json; removed their read access (chmod o-r)."
+  # Determine if other users have any access to the config (it holds the location, an email address and any API
+  # key; write access would let them change what the service sends and where the key goes)
+  if [ -n "$(find "$CONF/config.json" -maxdepth 0 -perm /o=rwx)" ]; then
+    chmod o-rwx "$CONF/config.json"
+    echo "Other users had access to $CONF/config.json; removed it (chmod o-rwx)."
   fi
 fi
 # Verify GPS and LoRa access as the service user; abort before installing the service if it fails.

@@ -164,11 +164,21 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.assertIn("systemctl enable ozo-meshtastic-tw.service", calls)
         self.assertFalse([c for c in calls if c.startswith("useradd") and " -g " in c])
 
+    def test_install_upgrades_pip_before_the_requirements(self):
+        # The venv starts with the system's bundled pip (Debian 13: 25.1.1, with known vulnerabilities), which
+        # runs as root; upgrade it first so the dependency install, and the version record, use the current one.
+        result, calls = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pip_calls = [c for c in calls if c.startswith("pip install")]
+        self.assertEqual(pip_calls[0], "pip install --upgrade pip")
+        self.assertEqual(len(pip_calls), 2)
+        self.assertIn("-r", pip_calls[1].split())
+
     def test_install_upgrades_requirements(self):
         # Re-running install.sh must pick up newer releases (security fixes) that requirements.txt allows.
         result, calls = self._run("install.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
-        pip_calls = [c for c in calls if c.startswith("pip install")]
+        pip_calls = [c for c in calls if c.startswith("pip install") and "-r" in c.split()]
         self.assertEqual(len(pip_calls), 1)
         self.assertIn("--upgrade", pip_calls[0].split())
 
@@ -207,16 +217,25 @@ class ScriptBehaviourTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse([c for c in calls if c.startswith("chgrp")])
 
-    def test_upgrade_removes_world_read_from_the_config(self):
-        # The config holds the location, an email address and any API key: other users lose read access, and
-        # the installer says so. Owner and group bits stay as they were.
-        for before, after in ((0o644, 0o640), (0o604, 0o600), (0o664, 0o660)):
+    def test_upgrade_removes_other_users_access_to_the_config(self):
+        # The config holds the location, an email address and any API key: other users lose all access (write
+        # would let them change what is sent and where the key goes), and the installer says so. Owner and group
+        # bits stay as they were.
+        for before, after in (
+            (0o644, 0o640),
+            (0o604, 0o600),
+            (0o664, 0o660),
+            (0o646, 0o640),
+            (0o607, 0o600),
+            (0o642, 0o640),
+            (0o641, 0o640),
+        ):
             with self.subTest(mode=oct(before)):
                 config = self._existing_config(mode=before)
                 result, _ = self._run("install.sh")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(stat.S_IMODE(config.stat().st_mode), after)
-                self.assertIn(f"Every user could read {config}; removed their read access", result.stdout)
+                self.assertIn(f"Other users had access to {config}; removed it (chmod o-rwx)", result.stdout)
                 shutil.rmtree(config.parent)
 
     def test_upgrade_leaves_a_private_config_mode_alone(self):
@@ -224,7 +243,7 @@ class ScriptBehaviourTests(unittest.TestCase):
         result, _ = self._run("install.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o640)
-        self.assertNotIn("Every user could read", result.stdout + result.stderr)
+        self.assertNotIn("Other users had access", result.stdout + result.stderr)
 
     def test_world_readable_config_after_uninstall_gets_both_repairs(self):
         # A config kept by uninstall.sh may have lost its group; both the group repair and the o-r repair apply.
@@ -246,7 +265,7 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o644)
         # --all keeps pip itself in the record; pip runs as root, so its own fixes matter.
         self.assertIn("pip freeze --all", calls)
-        pip_install = next(i for i, c in enumerate(calls) if c.startswith("pip install"))
+        pip_install = max(i for i, c in enumerate(calls) if c.startswith("pip install"))
         self.assertLess(pip_install, calls.index("pip freeze --all"))
         self.assertFalse(self._record(".previous").exists(), "a first install has nothing to compare")
         self.assertFalse(self._record(".new").exists())
