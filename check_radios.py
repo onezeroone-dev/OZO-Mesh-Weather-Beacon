@@ -19,8 +19,10 @@
 
 # Imports: standard library
 import argparse
+import errno
 import socket
 import sys
+from typing import Any
 
 # Imports: local
 import ozo_meshtastic_tw as app
@@ -35,7 +37,7 @@ class GpsdUnreachable(Exception):
 
 
 # check_gps function
-def check_gps(cfg):
+def check_gps(cfg: dict[str, Any]) -> None:
     """
     DESCRIPTION
     Confirms that gpsd accepts connections and returns a fix that includes the time.
@@ -53,8 +55,9 @@ def check_gps(cfg):
     gcfg = cfg.get("gps", {})
     # Try to open (and immediately close) a connection to gpsd
     try:
-        socket.create_connection((gcfg.get("gpsd_host", "127.0.0.1"), gcfg.get("gpsd_port", 2947)),
-                                 timeout=gcfg.get("timeout_seconds", 15)).close()
+        socket.create_connection(
+            (gcfg.get("gpsd_host", "127.0.0.1"), gcfg.get("gpsd_port", 2947)), timeout=gcfg.get("timeout_seconds", 15)
+        ).close()
     except OSError as exc:
         # gpsd could not be reached; raise a distinct exception so the hint can say why
         raise GpsdUnreachable(exc) from exc
@@ -65,7 +68,7 @@ def check_gps(cfg):
 
 
 # check_lora function
-def check_lora(cfg):
+def check_lora(cfg: dict[str, Any]) -> None:
     """
     DESCRIPTION
     Confirms that the Meshtastic radio can be opened and answers with its node information.
@@ -94,7 +97,7 @@ def check_lora(cfg):
 
 
 # gps_hint function
-def gps_hint(exc, cfg):
+def gps_hint(exc: BaseException, cfg: dict[str, Any]) -> str:
     """
     DESCRIPTION
     Builds a plain-language hint for a failed GPS check.
@@ -114,18 +117,22 @@ def gps_hint(exc, cfg):
         # gpsd could not be contacted; determine if the connection was actively refused
         if isinstance(exc.args[0], ConnectionRefusedError):
             # Connection refused; gpsd is probably not running or not configured
-            return (f"nothing is listening on gpsd at {where}. Check 'systemctl status gpsd' and that "
-                    "/etc/default/gpsd points DEVICES at the GNSS port (e.g. /dev/ttyAMA0 or /dev/ttyUSB0).")
+            return (
+                f"nothing is listening on gpsd at {where}. Check 'systemctl status gpsd' and that "
+                "/etc/default/gpsd points DEVICES at the GNSS port (e.g. /dev/ttyAMA0 or /dev/ttyUSB0)."
+            )
         # Some other connection problem; suggest checking the host and port
         return f"could not connect to gpsd at {where}; check gps.gpsd_host/gpsd_port and that gpsd is running."
     # gpsd was reached but did not supply a fix
-    return ("gpsd is reachable but gave no 3D-quality fix with time. Make sure the GNSS antenna has a clear "
-            "view of the sky, wait a few minutes after a cold start, and consider raising "
-            "gps.timeout_seconds. Test with 'gpsmon' or 'cgps'.")
+    return (
+        "gpsd is reachable but gave no fix (2D or better) with time. Make sure the GNSS antenna has a clear "
+        "view of the sky, wait a few minutes after a cold start, and consider raising "
+        "gps.timeout_seconds. Test with 'gpsmon' or 'cgps'."
+    )
 
 
 # lora_hint function
-def lora_hint(exc, cfg):
+def lora_hint(exc: BaseException, cfg: dict[str, Any]) -> str:
     """
     DESCRIPTION
     Builds a plain-language hint for a failed LoRa check.
@@ -142,21 +149,26 @@ def lora_hint(exc, cfg):
     # Determine if the radio is reached through meshtasticd over TCP
     if mcfg.get("connection", "serial") == "tcp":
         # TCP connection; the problem is meshtasticd or the host name
-        return (f"could not reach meshtasticd at {mcfg.get('tcp_host', 'localhost')}; check that it is "
-                "running ('systemctl status meshtasticd') and meshtastic.tcp_host.")
-    # Serial connection; determine if the failure was a permissions problem
-    if isinstance(exc, PermissionError):
+        return (
+            f"could not reach meshtasticd at {mcfg.get('tcp_host', 'localhost')}; check that it is "
+            "running ('systemctl status meshtasticd') and meshtastic.tcp_host."
+        )
+    # Serial connection; determine if the failure was a permissions problem (pyserial raises SerialException
+    # with errno EACCES, which isn't a PermissionError)
+    if isinstance(exc, PermissionError) or getattr(exc, "errno", None) == errno.EACCES:
         # Permission denied; the service user is missing from dialout
         return "permission denied on the serial port; the service user must be in the 'dialout' group."
     # Any other serial failure; name the configured port in the hint
     port = mcfg.get("serial_port") or "autodetect"
-    return (f"no usable Meshtastic serial device (serial_port: {port}). Check the radio is connected and "
-            "powered, that its port exists (ls /dev/ttyUSB* /dev/ttyACM* /dev/ttyAMA*), and set "
-            "meshtastic.serial_port in config.json. If you use meshtasticd, set meshtastic.connection to 'tcp'.")
+    return (
+        f"no usable Meshtastic serial device (serial_port: {port}). Check the radio is connected and "
+        "powered, that its port exists (ls /dev/ttyUSB* /dev/ttyACM* /dev/ttyAMA*), and set "
+        "meshtastic.serial_port in config.json. If you use meshtasticd, set meshtastic.connection to 'tcp'."
+    )
 
 
 # run_checks function
-def run_checks(cfg):
+def run_checks(cfg: dict[str, Any]) -> int:
     """
     DESCRIPTION
     Runs the GPS and LoRa checks, printing the result of each. Both checks always run so every problem is reported.
@@ -177,22 +189,25 @@ def run_checks(cfg):
         # Run the check
         try:
             check(cfg)
-        except (Exception, SystemExit) as exc:
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - every failure, even meshtastic's sys.exit, is reported
             # The check failed; count it and report the hint and the underlying error
             if name == "GPS" and app.has_fixed_location(cfg):
                 # A fixed location makes the GPS optional; the service falls back to the system clock
-                print(f"WARN GPS: unavailable, but a fixed location is configured so the service will use the "
-                      f"SYSTEM CLOCK. ({exc or type(exc).__name__})", file=sys.stderr)
+                print(
+                    f"WARN GPS: unavailable, but a fixed location is configured so the service will use the "
+                    f"SYSTEM CLOCK. ({str(exc) or type(exc).__name__})",
+                    file=sys.stderr,
+                )
                 continue
             failures += 1
             print(f"FAIL {name}: {hint(exc, cfg)}", file=sys.stderr)
-            print(f"     (details: {exc or type(exc).__name__})", file=sys.stderr)
+            print(f"     (details: {str(exc) or type(exc).__name__})", file=sys.stderr)
     # Return
     return failures
 
 
 # main function
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     """
     DESCRIPTION
     Command-line entry point.

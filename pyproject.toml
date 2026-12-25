@@ -1,0 +1,42 @@
+# Tool settings only. This project isn't an installable package: install.sh copies the two scripts and
+# builds a venv from requirements.txt. requires-python records the oldest supported Python (the Pi's 3.13);
+# keep version in step with releases.
+[project]
+name = "ozo-meshtastic-time-and-weather"
+version = "1.0.0"
+requires-python = ">=3.13"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["Include", "Lib", "Scripts"]
+
+[tool.ruff.lint]
+# Ruff's default rule set plus pycodestyle errors and warnings. Broad excepts that are deliberate (one failed
+# dataset or broadcast mustn't stop the service) carry a "noqa: BLE001" on the line.
+extend-select = ["E", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+# unittest-style assertions are kept in the original tests so they also run under python -m unittest
+"tests/test_send_messages.py" = ["PT009", "PT027"]
+"tests/test_service_unit.py" = ["PT009"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["ozo_meshtastic_tw.py", "check_radios.py", "tests"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# meshtastic ships no type information
+module = ["meshtastic", "meshtastic.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]
