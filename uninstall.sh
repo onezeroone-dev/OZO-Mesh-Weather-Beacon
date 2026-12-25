@@ -9,6 +9,10 @@ CONF="$ROOT/etc/ozo-meshtastic-tw"
 STATE="$ROOT/var/lib/ozo-meshtastic-tw"
 UNIT_DIR="$ROOT/etc/systemd/system"
 UNIT=ozo-meshtastic-tw.service
+# Determine if OZO_MTW_ROOT is set; it is never needed for a real uninstall
+if [ -n "$ROOT" ]; then
+  echo "Warning: OZO_MTW_ROOT is set, so files are removed under $ROOT, not the real system paths (it is only for the automated tests)." >&2
+fi
 
 PURGE=0
 case "${1:-}" in
@@ -31,6 +35,12 @@ systemctl daemon-reload
 systemctl reset-failed "$UNIT" 2>/dev/null || true
 
 rm -rf "$DEST" "$STATE"
+# Determine if a kept config belongs to the service group, which userdel is about to delete. Give it to root
+# so it isn't left with a group ID that a later, unrelated group could reuse; install.sh gives it back.
+if [ "$PURGE" -eq 0 ] && [ -f "$CONF/config.json" ] && [ "$(stat -c %G "$CONF/config.json")" = "ozo-meshtastic" ]; then
+  chgrp root "$CONF/config.json"
+  echo "Changed the group of $CONF/config.json from ozo-meshtastic to root; install.sh changes it back."
+fi
 if id ozo-meshtastic >/dev/null 2>&1; then
   userdel ozo-meshtastic
 fi

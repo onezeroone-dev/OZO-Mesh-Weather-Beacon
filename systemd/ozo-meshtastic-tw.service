@@ -34,6 +34,9 @@ ProtectControlGroups=true
 ProtectHostname=true
 ProtectProc=invisible
 CapabilityBoundingSet=
+# The service only connects out and never listens, so it may not bind an IP port. systemd 249 and later; older
+# versions warn about an unknown key and ignore it.
+SocketBindDeny=any
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 RestrictNamespaces=true
 RestrictRealtime=true
@@ -42,6 +45,7 @@ LockPersonality=true
 RemoveIPC=true
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 
 [Install]

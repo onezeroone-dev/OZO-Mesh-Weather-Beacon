@@ -14,11 +14,25 @@ UNIT_PATH = Path(__file__).resolve().parent.parent / "systemd" / "ozo-meshtastic
 
 
 def load_service():
-    unit = configparser.ConfigParser(interpolation=None)
+    # strict=False: systemd allows a key more than once (SystemCallFilter=), and configparser keeps the last
+    unit = configparser.ConfigParser(interpolation=None, strict=False)
     unit.optionxform = str  # type: ignore[method-assign,assignment]  # systemd keys are case-sensitive
     with UNIT_PATH.open(encoding="utf-8") as file:
         unit.read_file(file)
     return unit["Service"]
+
+
+def service_values(key):
+    """Every value of key in the [Service] section, in order (systemd combines repeated keys)."""
+    values = []
+    section = None
+    for line in UNIT_PATH.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif section == "Service" and line.startswith(key + "="):
+            values.append(line[len(key) + 1 :])
+    return values
 
 
 class ServiceUnitTests(unittest.TestCase):
@@ -54,11 +68,16 @@ class ServiceUnitTests(unittest.TestCase):
             "LockPersonality": "true",
             "CapabilityBoundingSet": "",
             "SystemCallArchitectures": "native",
-            "SystemCallFilter": "@system-service",
+            "SocketBindDeny": "any",
         }
         for key, value in expected.items():
             with self.subTest(key=key):
                 self.assertEqual(service.get(key), value)
+
+    def test_system_calls_are_allow_listed_then_narrowed(self):
+        # Allow the service set, then deny the privileged and resource-control calls inside it (checked with
+        # systemd-analyze security on Debian 13).
+        self.assertEqual(service_values("SystemCallFilter"), ["@system-service", "~@privileged @resources"])
 
     def test_network_families_allow_tcp_dns_and_local_sockets(self):
         families = load_service()["RestrictAddressFamilies"].split()

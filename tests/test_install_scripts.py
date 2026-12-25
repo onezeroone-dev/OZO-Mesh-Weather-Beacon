@@ -24,13 +24,32 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = ("install.sh", "uninstall.sh")
-STUBBED = ("id", "apt-get", "useradd", "userdel", "install", "python3", "runuser", "systemctl", "stat", "chgrp")
+STUBBED = (
+    "id",
+    "getent",
+    "apt-get",
+    "useradd",
+    "userdel",
+    "install",
+    "python3",
+    "runuser",
+    "systemctl",
+    "stat",
+    "chgrp",
+)
 
-# Each stub logs its name and arguments; a few answer from environment variables the test sets.
+# Each stub logs its name and arguments; a few answer from environment variables the test sets. useradd copies
+# Debian's: with the user's group already there and no -g, it refuses with status 9 (seen on Debian 13).
 STUB = """#!/bin/sh
 printf '%s\\n' "$(basename "$0") $*" >> "$STUB_LOG"
 case "$(basename "$0")" in
   id) if [ "$1" = "-u" ]; then echo "$STUB_UID"; else exit "$STUB_USER_MISSING"; fi ;;
+  getent) exit "$STUB_GROUP_MISSING" ;;
+  useradd)
+    case " $* " in
+      *" -g "*) ;;
+      *) if [ "$STUB_GROUP_MISSING" -eq 0 ]; then echo "useradd: group exists, use -g" >&2; exit 9; fi ;;
+    esac ;;
   stat) echo "$STUB_STAT_GROUP" ;;
   runuser) exit "$STUB_RUNUSER_RC" ;;
 esac
@@ -74,6 +93,7 @@ class ScriptBehaviourTests(unittest.TestCase):
             "STUB_LOG": str(self.log),
             "STUB_UID": "0",
             "STUB_USER_MISSING": "0",
+            "STUB_GROUP_MISSING": "2",
             "STUB_STAT_GROUP": "ozo-meshtastic",
             "STUB_RUNUSER_RC": "0",
         }
@@ -90,11 +110,22 @@ class ScriptBehaviourTests(unittest.TestCase):
         calls = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
         return result, calls
 
-    def _existing_config(self):
+    def _existing_config(self, mode=0o640):
         config = self.root / "etc/ozo-meshtastic-tw/config.json"
         config.parent.mkdir(parents=True)
         config.write_text('{"kept": true}', encoding="utf-8")
+        config.chmod(mode)
         return config
+
+    def test_scripts_warn_when_root_prefix_is_set(self):
+        for script in SCRIPTS:
+            with self.subTest(script=script):
+                result, _ = self._run(script, STUB_UID="1000")
+                self.assertIn("OZO_MTW_ROOT is set", result.stderr)
+                # Unset, there is no warning; not root, the script stops before touching any path.
+                result, _ = self._run(script, STUB_UID="1000", OZO_MTW_ROOT="")
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn("OZO_MTW_ROOT", result.stderr)
 
     def test_install_refuses_to_run_without_root(self):
         result, calls = self._run("install.sh", STUB_UID="1000")
@@ -120,6 +151,23 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.assertEqual(len(config_installs), 1)
         self.assertTrue(config_installs[0].endswith("/etc/ozo-meshtastic-tw/config.json"))
         self.assertIn("systemctl enable ozo-meshtastic-tw.service", calls)
+        self.assertFalse([c for c in calls if c.startswith("useradd") and " -g " in c])
+
+    def test_install_upgrades_requirements(self):
+        # Re-running install.sh must pick up newer releases (security fixes) that requirements.txt allows.
+        result, calls = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pip_calls = [c for c in calls if c.startswith("pip install")]
+        self.assertEqual(len(pip_calls), 1)
+        self.assertIn("--upgrade", pip_calls[0].split())
+
+    def test_reinstall_reuses_a_surviving_group(self):
+        # userdel keeps the ozo-meshtastic group while it has other members; useradd must then be given -g.
+        result, calls = self._run("install.sh", STUB_USER_MISSING="1", STUB_GROUP_MISSING="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        useradds = [c for c in calls if c.startswith("useradd")]
+        self.assertEqual(len(useradds), 1)
+        self.assertIn("-g ozo-meshtastic -G dialout ozo-meshtastic", useradds[0])
 
     def test_upgrade_keeps_existing_config_and_user(self):
         self._existing_config()
@@ -148,6 +196,16 @@ class ScriptBehaviourTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse([c for c in calls if c.startswith("chgrp")])
 
+    def test_upgrade_warns_about_a_world_readable_config(self):
+        config = self._existing_config(mode=0o644)
+        result, _ = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"every user can read {config}", result.stderr)
+        config.chmod(0o640)
+        result, _ = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("every user can read", result.stderr)
+
     def test_failed_radio_check_does_not_install_unit(self):
         result, calls = self._run("install.sh", STUB_RUNUSER_RC="1")
         self.assertEqual(result.returncode, 1)
@@ -166,6 +224,24 @@ class ScriptBehaviourTests(unittest.TestCase):
         result, _ = self._run("uninstall.sh", "--purge")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(config.exists())
+
+    def test_uninstall_gives_kept_config_to_root_before_deleting_the_group(self):
+        # Otherwise the kept config keeps the deleted group's ID, which a later, unrelated group could reuse.
+        config = self._existing_config()
+        result, calls = self._run("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"chgrp root {config}", calls)
+        self.assertLess(calls.index(f"chgrp root {config}"), calls.index("userdel ozo-meshtastic"))
+        self.assertIn("to root", result.stdout)
+
+    def test_uninstall_leaves_other_config_groups_and_purges_alone(self):
+        self._existing_config()
+        for args, group in (((), "dialout"), ((), "UNKNOWN"), (("--purge",), "ozo-meshtastic")):
+            with self.subTest(args=args, group=group):
+                self.log.unlink(missing_ok=True)
+                result, calls = self._run("uninstall.sh", *args, STUB_STAT_GROUP=group)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse([c for c in calls if c.startswith("chgrp")])
 
 
 if __name__ == "__main__":

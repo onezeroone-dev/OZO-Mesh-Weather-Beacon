@@ -8,6 +8,10 @@ ROOT="${OZO_MTW_ROOT:-}"
 DEST="$ROOT/opt/ozo-meshtastic-tw"
 CONF="$ROOT/etc/ozo-meshtastic-tw"
 UNIT_DIR="$ROOT/etc/systemd/system"
+# Determine if OZO_MTW_ROOT is set; it is never needed for a real install
+if [ -n "$ROOT" ]; then
+  echo "Warning: OZO_MTW_ROOT is set, so files go under $ROOT, not the real system paths (it is only for the automated tests)." >&2
+fi
 
 # Determine if the script is running as root
 if [ "$(id -u)" -ne 0 ]; then
@@ -17,11 +21,21 @@ fi
 
 apt-get update
 apt-get install -y python3 python3-venv gpsd
-id ozo-meshtastic >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin -G dialout ozo-meshtastic
+# Determine if the service user exists
+if ! id ozo-meshtastic >/dev/null 2>&1; then
+  # Determine if the ozo-meshtastic group already exists. userdel keeps a user's group while the group has other
+  # members, and useradd then refuses to create the user unless it is told to use that group.
+  if getent group ozo-meshtastic >/dev/null; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin -g ozo-meshtastic -G dialout ozo-meshtastic
+  else
+    useradd --system --no-create-home --shell /usr/sbin/nologin -G dialout ozo-meshtastic
+  fi
+fi
 install -d "$DEST" "$CONF"
 install -m 0644 "$SRC/ozo_meshtastic_tw.py" "$SRC/check_radios.py" "$SRC/requirements.txt" "$DEST/"
 python3 -m venv "$DEST/venv"
-"$DEST/venv/bin/pip" install -r "$DEST/requirements.txt"
+# --upgrade: re-running the installer takes the newest versions requirements.txt allows, security fixes included.
+"$DEST/venv/bin/pip" install --upgrade -r "$DEST/requirements.txt"
 # Determine if a config already exists
 if [ ! -f "$CONF/config.json" ]; then
   install -m 0640 -o root -g ozo-meshtastic "$SRC/config.example.json" "$CONF/config.json"
@@ -33,6 +47,10 @@ else
   if [ "$CONF_GROUP" != "ozo-meshtastic" ] && [ "$CONF_GROUP" != "dialout" ]; then
     chgrp ozo-meshtastic "$CONF/config.json"
     echo "Changed the group of $CONF/config.json from $CONF_GROUP to ozo-meshtastic so the service can read it."
+  fi
+  # Determine if every user on the machine can read the config (it holds the location, an email address and any API key)
+  if [ -n "$(find "$CONF/config.json" -maxdepth 0 -perm -o=r)" ]; then
+    echo "Warning: every user can read $CONF/config.json; to restrict it: chmod o-r $CONF/config.json" >&2
   fi
 fi
 # Verify GPS and LoRa access as the service user; abort before installing the service if it fails.
