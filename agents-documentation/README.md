@@ -43,3 +43,7 @@ list, so keep it accurate and don't remove past contributors.
 - Claude (consultant): onboarding setup and coordination
 - Snakey: Python expert; onboarding plan; `check_radios.py` review (2026-12-19)
 - Lawra: licence review, dependency licences, trademark lines and the name (2026-12-19)
+- Snakey (2026-12-25): venv, pyproject, M-1 and other must fixes, the pytest suite, Python security fixes
+- Linny (2026-12-25): systemd unit sandbox, installer review and fixes, lab VM verification
+- PaulBlart (2026-12-25): security review (Part E)
+- Contesta (2026-12-25): suite audit

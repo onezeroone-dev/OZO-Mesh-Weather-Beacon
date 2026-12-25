@@ -2,6 +2,22 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-25 (standardize plan Parts B to E, overnight, independent)
+
+- Agents: consultant, Snakey (three jobs), Linny (two), PaulBlart, Contesta
+- The human asked the consultant to work independently overnight on Parts
+  B to E, leaving the rename and Part F for the morning.
+- B1/B2 by the consultant; B3, B4, C, D and the Python security fixes by
+  Snakey; the unit and installers by Linny (lab VM: GID reuse and useradd
+  exit 9 reproduced and fixed); PaulBlart's review found no critical or
+  high; Contesta audited the final suite.
+- Mishap: proving an installer test failed on the old code ran the old
+  `uninstall.sh` for real on the lab VM (deleted `/opt/ozo-meshtastic-tw`
+  and the unit; Linny restored and purged). Rule now in KNOWLEDGE.md and
+  linux-pitfalls.md.
+- Left at: STATUS.md next steps (Contesta's gaps, the human's open
+  questions, the rename, Part F).
+
 ## 2026-12-19 (licence and rename, ninth Orchestrator session)
 
 Agents: the consultant, Lawra.
