@@ -137,72 +137,96 @@ def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
                 'ignored); use a list of "HH:MM" strings, e.g. ["07:00", "19:00"]'
             )
             times = sched["times"] = list(times)
-        # Times must be a list; next_run would otherwise fail later, inside the service loop
+        # Determine if the times are not a list; next_run would otherwise fail later, inside the service loop
         if not isinstance(times, list):
+            # Times are not a list; stop with a clear error
             raise ValueError('schedule.times must be a list of "HH:MM" strings')
         # Iterate over the times; each must be HH:MM (24-hour)
         for entry in times:
+            # Try to parse the time
             try:
                 _parse_hhmm(entry)
             except (ValueError, AttributeError, TypeError) as exc:
+                # Failure; stop with a clear error
                 raise ValueError(f"schedule.times entry {entry!r} must be HH:MM (24-hour, e.g. 07:00)") from exc
     else:
         # No times are defined; validate the broadcast window, if any
         window = sched.get("broadcast_window")
+        # Determine if a broadcast window is defined
         if window:
-            # Iterate over the window boundaries
+            # Window is defined; iterate over its boundaries
             for key in ("start", "end"):
-                # Boundary must be HH:MM
+                # Try to parse the boundary as HH:MM
                 try:
                     _parse_hhmm(window[key])
                 except (KeyError, ValueError, AttributeError, TypeError) as exc:
+                    # Failure; stop with a clear error
                     raise ValueError(f"schedule.broadcast_window.{key} must be HH:MM") from exc
-            # Window must have a length
+            # Determine if the window has no length
             if _parse_hhmm(window["start"]) == _parse_hhmm(window["end"]):
+                # Start and end are the same; stop with a clear error
                 raise ValueError("schedule.broadcast_window.start and end must differ")
-        # Interval must be a positive number of minutes
+        # Try to read the interval as a positive number of minutes
         try:
             interval_ok = bool(sched.get("interval_minutes")) and int(sched["interval_minutes"]) >= 1
         except (ValueError, TypeError, OverflowError):
+            # Failure; the interval is not a number
             interval_ok = False
+        # Determine if the interval is missing or invalid
         if not interval_ok:
+            # Interval is missing or invalid; stop with a clear error
             raise ValueError("schedule needs a positive 'interval_minutes' or non-empty 'times'")
-    # Get the message configuration and validate the fields
+    # Get the message configuration and find any unknown fields
     msg = cfg.get("message", {})
     unknown = [f for f in msg.get("fields", []) if f not in FIELD_DATA]
+    # Determine if any field is unknown
     if unknown:
+        # Unknown fields; stop and list the valid names
         raise ValueError(f"unknown message field(s) {unknown}; valid: {list(FIELD_DATA)}")
-    # Validate the alert mode
+    # Determine if the alert mode is invalid
     if msg.get("alerts", "separate") not in ALERT_MODES:
+        # Alert mode is invalid; stop and list the valid modes
         raise ValueError(f"message.alerts must be one of {list(ALERT_MODES)}")
-    # Validate the alert filter
+    # Get the alert filter and determine if its minimum severity is invalid
     flt = msg.get("alert_filter", {})
     if flt.get("min_severity", "Minor") not in SEVERITIES:
+        # Minimum severity is invalid; stop and list the valid severities
         raise ValueError(f"message.alert_filter.min_severity must be one of {list(SEVERITIES)}")
+    # Iterate over the include and exclude lists
     for key in ("include", "exclude"):
+        # Determine if the setting is not a list
         if not isinstance(flt.get(key, []), list):
+            # Setting is not a list; stop with a clear error
             raise ValueError(f"message.alert_filter.{key} must be a list of NWS event names")  # noqa: TRY004 - load_config raises ValueError for every bad setting
-    # Validate the retry policy; a missing number (null), text that is not a number, NaN and infinity are refused
+    # Get the retry policy
     retry = cfg.get("retry", {})
+    # Try to validate the retry policy; null, text that is not a number, NaN and infinity are refused
     try:
         retry_ok = int(retry.get("attempts", 3)) >= 1 and 0 <= float(retry.get("delay_seconds", 5)) < math.inf
     except (ValueError, TypeError, OverflowError):
+        # Failure; a setting is not a number
         retry_ok = False
+    # Determine if the retry policy is invalid
     if not retry_ok:
+        # Retry policy is invalid; stop with a clear error
         raise ValueError("retry.attempts must be >= 1 and retry.delay_seconds >= 0")
-    # Warn if the API key will be withheld because the NWS address is not https
+    # Get the NOAA settings and determine if an API key is set while the NWS address is not https
     noaa = cfg.get("noaa", {})
     if noaa.get("api_key") and _origin(noaa.get("api_url") or "https://api.weather.gov")[0] != "https":
+        # Key will be withheld; warn the operator
         log.warning("noaa.api_key is not sent because noaa.api_url is not an https address")
-    # Validate the time zone; ZoneInfo would otherwise fail later with a less helpful error
+    # Get the time zone
     zone = cfg.get("time_zone", "UTC")
+    # Try to load the time zone; ZoneInfo would otherwise fail later with a less helpful error
     try:
         ZoneInfo(zone)
     except (ZoneInfoNotFoundError, ValueError, TypeError, OSError) as exc:
+        # Failure; stop with a clear error
         raise ValueError(f"time_zone {zone!r} must be an IANA time zone name (e.g. America/Denver)") from exc
-    # Validate the post-send connection hold time
+    # Get the post-send connection hold time and determine if it is invalid
     hold = cfg.get("meshtastic", {}).get("post_send_delay_seconds", 5)
     if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not math.isfinite(hold) or hold < 0:
+        # Hold time is invalid; stop with a clear error
         raise ValueError("meshtastic.post_send_delay_seconds must be a finite non-negative number")
     # Return
     return cfg
@@ -225,8 +249,9 @@ def _parse_hhmm(text: str) -> int:
     """
     # Split the text into hours and minutes
     hh, mm = (int(x) for x in text.split(":"))
-    # Hours and minutes must be in range
+    # Determine if the hours or minutes are out of range
     if not (0 <= hh < 24 and 0 <= mm < 60):
+        # Out of range; raise
         raise ValueError(text)
     # Return
     return hh * 60 + mm
@@ -269,16 +294,19 @@ def with_retry(func, what, attempts, delay):
     ValueError if attempts is less than 1; otherwise the last exception, or immediately for an error that a
     retry cannot fix.
     """
-    # At least one call must be made, or the function would return None without calling func
+    # Determine if fewer than one call was requested; the function would otherwise return None without calling func
     if attempts < 1:
+        # No calls requested; raise
         raise ValueError(f"attempts must be at least 1, not {attempts}")
     # Iterate over the attempts
     for attempt in range(1, attempts + 1):
+        # Try to call the function and return its result
         try:
             return func()
         except Exception as exc:
-            # Out of attempts, or a retry cannot help; give up
+            # Failure; determine if the attempts are used up or a retry cannot help
             if attempt == attempts or not _transient(exc):
+                # Out of attempts, or a retry cannot help; give up
                 raise
             # Log, wait and try again
             log.warning("%s failed (attempt %d/%d): %s; retrying in %gs", what, attempt, attempts, exc, delay)
@@ -334,28 +362,36 @@ def read_gpsd(cfg):
         buf = b""
         # Read until the deadline
         while time.monotonic() < deadline:
+            # Wait no longer than the time left
             sock.settimeout(max(0.1, deadline - time.monotonic()))
+            # Try to read the next chunk
             try:
                 chunk = sock.recv(4096)
             except TimeoutError:
+                # Failure; nothing arrived before the deadline, so stop reading
                 break
-            # gpsd closed the connection
+            # Determine if gpsd closed the connection
             if not chunk:
+                # Connection closed; stop reading
                 break
-            # Keep any partial line in the buffer and process the complete lines
+            # Add the chunk to the buffer and split off the complete lines; any partial line stays in the buffer
             buf += chunk
             *lines, buf = buf.split(b"\n")
-            # A partial line this long is not a gpsd report; stop rather than let the buffer grow without limit
+            # Determine if the partial line is too long to be a gpsd report; stop rather than let the buffer grow
             if len(buf) > GPSD_MAX_LINE:
+                # Line is too long; raise
                 raise RuntimeError(f"gpsd sent a line longer than {GPSD_MAX_LINE} bytes")
+            # Iterate over the complete lines
             for line in lines:
-                # Skip lines that are not JSON (a deeply nested array raises RecursionError, not ValueError)
+                # Try to decode the line as JSON (a deeply nested array raises RecursionError, not ValueError)
                 try:
                     msg = json.loads(line)
                 except (ValueError, RecursionError):
+                    # Failure; not JSON, so skip the line
                     continue
-                # Skip JSON that is not an object
+                # Determine if the JSON is not an object
                 if not isinstance(msg, dict):
+                    # Not an object; skip it
                     continue
                 # Determine if this is a usable TPV report: a time (text) and a fix mode (whole number) of 2D or 3D
                 mode = msg.get("mode", 0)
@@ -388,8 +424,9 @@ def required_data(msg_cfg):
     # Get the datasets needed by the fields
     fields = msg_cfg.get("fields", DEFAULT_FIELDS)
     need = {FIELD_DATA[f] for f in fields if FIELD_DATA[f]}
-    # Alerts are needed unless they are turned off
+    # Determine if alerts are turned on
     if msg_cfg.get("alerts", "separate") != "off":
+        # Alerts are on; they need the alerts dataset
         need.add("alerts")
     # Return
     return need
@@ -401,14 +438,16 @@ def _origin(url):
     DESCRIPTION
     Gets the origin of a URL: its scheme, host and port (the default port if none is given), all in lower case.
     """
-    # Split the URL and fill in the default port; a port that is not a number counts as none
+    # Split the URL and get its scheme
     parts = urlsplit(url)
     scheme = parts.scheme.lower()
+    # Try to get the port
     try:
         port = parts.port
     except ValueError:
+        # Failure; a port that is not a number counts as none
         port = None
-    # Return
+    # Return, with the scheme's default port if none was given
     return scheme, (parts.hostname or "").lower(), port or {"https": 443, "http": 80}.get(scheme)
 
 
@@ -428,9 +467,11 @@ def _request_headers(url, headers, api_key):
     """
     # Copy the common headers
     out = dict(headers)
-    # Determine if the key may go to this URL: same scheme, host and port as the configured base URL, and https
+    # Determine if an API key is configured
     if api_key and api_key[1]:
+        # Key is configured; get the origin of the configured base URL
         base = _origin(api_key[0])
+        # Determine if the key may go to this URL: https, with the same scheme, host and port as the base URL
         if base[0] == "https" and _origin(url) == base:
             # Trusted origin; send the key
             out["X-Api-Key"] = api_key[1]
@@ -458,20 +499,22 @@ def _nws_get(url, headers, timeout, retry=(1, 0), api_key=None):
 
     # Define the request
     def fetch():
+        # Start with the requested URL
         target = url
         # Iterate over the original request and up to NWS_MAX_REDIRECTS redirects
         for _ in range(NWS_MAX_REDIRECTS + 1):
+            # Request the address, with the API key only if it may go there
             resp = requests.get(
                 target, headers=_request_headers(target, headers, api_key), timeout=timeout, allow_redirects=False
             )
-            # Determine if the server redirected; requests sets is_redirect for a 3xx with a Location header
+            # Determine if the server answered directly; requests sets is_redirect for a 3xx with a Location header
             if not resp.is_redirect:
-                # Final answer
+                # Final answer; raise for an HTTP error, otherwise return the JSON
                 resp.raise_for_status()
                 return resp.json()
             # Redirected; the next address may be relative to this one
             target = urljoin(target, resp.headers["Location"])
-        # Too many redirects
+        # Too many redirects; raise
         raise requests.TooManyRedirects(f"more than {NWS_MAX_REDIRECTS} redirects from {url}")
 
     # Return
@@ -527,8 +570,10 @@ def _summarize_observation(features):
         obs["pressure_hpa"] = pressure / 100
         # Iterate over the older observations, oldest first
         for old in features[:0:-1]:
+            # Get the older observation's pressure and determine if it is missing
             old_pressure = _value(old["properties"], "barometricPressure")
             if old_pressure is None:
+                # No pressure; skip this observation
                 continue
             # Determine if the observation is old enough to establish a trend
             hours = (_parse_ts(latest["timestamp"]) - _parse_ts(old["properties"]["timestamp"])).total_seconds() / 3600
@@ -536,6 +581,7 @@ def _summarize_observation(features):
                 # At least two hours apart; a change of 1 hPa or more is rising or falling
                 diff = (pressure - old_pressure) / 100
                 obs["trend"] = "rising" if diff >= 1 else "falling" if diff <= -1 else "steady"
+            # Only the oldest observation with a pressure is compared; stop
             break
     # Return
     return obs
@@ -588,17 +634,20 @@ def filter_alerts(features, flt):
     floor = SEVERITIES.index(flt["min_severity"]) if flt.get("min_severity") else 0
     include = {e.lower() for e in flt.get("include", [])}
     exclude = {e.lower() for e in flt.get("exclude", [])}
+    # Control variable
     events = []
     # Iterate over the alerts
     for feature in features:
+        # Get the event name and severity
         props = feature["properties"]
         event, severity = props["event"], props.get("severity")
-        # Skip excluded events, and events not in a non-empty include list
+        # Determine if the event is excluded, or missing from a non-empty include list
         if event.lower() in exclude or (include and event.lower() not in include):
+            # Filtered out; skip it
             continue
-        # Skip alerts below the severity floor; alerts with an unknown severity are kept rather than risk hiding
-        # something important
+        # Determine if the alert is below the severity floor; unknown severities are kept, to hide nothing important
         if severity in SEVERITIES and SEVERITIES.index(severity) < floor:
+            # Below the floor; skip it
             continue
         # Alert passes the filter
         events.append(event)
@@ -636,41 +685,47 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
 
     # Define a function to record a failed dataset
     def fail(name, exc):
+        # Log the failure and add the dataset to the failed list
         log.warning("%s lookup failed: %s", name, exc)
         weather["failed"].append(name)
 
     # Determine if alerts are needed
     if "alerts" in need:
-        # Get the active alerts for the point
+        # Alerts are needed; try to get the active alerts for the point and filter them
         try:
             data = _nws_get(f"{api_url}/alerts/active?point={lat:.4f},{lon:.4f}", headers, timeout, retry, api_key)
             weather["alerts"] = filter_alerts(data.get("features", []), alert_filter)
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
+            # Failure; record it
             fail("alerts", exc)
     # Determine if any dataset that depends on the point lookup is needed
     if need & {"hourly", "daily", "obs"}:
-        # Look up the point to get the forecast and station URLs
+        # Point datasets are needed; try to look up the point to get the forecast and station URLs
         try:
             point = _nws_get(f"{api_url}/points/{lat:.4f},{lon:.4f}", headers, timeout, retry, api_key)["properties"]
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
-            # Point lookup failed; every dependent dataset fails with it
+            # Failure; iterate over the dependent datasets and record each as failed
             for key in sorted(need & {"hourly", "daily", "obs"}):
                 fail(key, exc)
+            # Return
             return weather
         # Iterate over the forecasts
         for key, link in (("hourly", "forecastHourly"), ("daily", "forecast")):
+            # Determine if this forecast is needed
             if key in need:
-                # Forecast is needed; get its periods
+                # Forecast is needed; try to get its periods
                 try:
                     weather[key] = _nws_get(point[link], headers, timeout, retry, api_key)["properties"]["periods"]
                 except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
+                    # Failure; record it
                     fail(key, exc)
         # Determine if the observation is needed
         if "obs" in need:
-            # Observation is needed; get it from the nearest station
+            # Observation is needed; try to get it from the nearest station
             try:
                 weather["obs"] = get_observation(point["observationStations"], headers, timeout, retry, api_key)
             except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
+                # Failure; record it
                 fail("obs", exc)
     # Return
     return weather
@@ -711,15 +766,19 @@ def _sun_event(day, lat, lon, rising, tz):
     # Local hour angle
     phi = math.radians(lat)
     cos_h = (math.cos(math.radians(90.833)) - sin_dec * math.sin(phi)) / (cos_dec * math.cos(phi))
-    # Sun never rises
+    # Determine if the sun never rises
     if cos_h > 1:
+        # Sun never rises; return
         return "down"
-    # Sun never sets
+    # Determine if the sun never sets
     if cos_h < -1:
+        # Sun never sets; return
         return "up"
-    # Convert the hour angle to hours
+    # Get the hour angle in degrees
     hour_angle = math.degrees(math.acos(cos_h))
+    # Determine if this is sunrise
     if rising:
+        # Sunrise; measure the hour angle from the other side
         hour_angle = 360 - hour_angle
     # Compute the UTC time of the event
     local_mean = hour_angle / 15 + ra / 15 - 0.06571 * t - 6.622
@@ -779,11 +838,13 @@ def _first_period(weather, key, now=None):
     """
     # Iterate over the periods
     for period in weather.get(key) or []:
+        # Get the period's end time
         end = period.get("endTime")
-        # Skip hourly periods that have already ended
+        # Determine if this is an hourly period that has already ended
         if key == "hourly" and now is not None and end and _parse_ts(end) <= now:
+            # Period has ended; skip it
             continue
-        # Period is current
+        # Period is current; return it
         return period
     # No period qualified
     return None
@@ -793,8 +854,9 @@ def _first_period(weather, key, now=None):
 # _f_time function
 def _f_time(c):
     """Renders the local date, time and time zone."""
-    # Return
+    # Convert the time to local time
     local = c["now"].astimezone(c["tz"])
+    # Return
     return f"{local:%Y-%m-%d %H:%M} {local.tzname()}"
 
 
@@ -810,8 +872,9 @@ def _f_conditions(c):
     """Renders the current conditions, temperature and wind from the hourly forecast."""
     # Get the current hourly period
     p = _first_period(c["weather"], "hourly", c["now"])
-    # No forecast available; omit the field
+    # Determine if there is no current forecast period
     if not p:
+        # No forecast; omit the field
         return None
     # Determine if compact messages are enabled
     if c["compact"]:
@@ -828,8 +891,9 @@ def _f_precip(c):
     # Get the current hourly period and its chance of precipitation
     p = _first_period(c["weather"], "hourly", c["now"])
     chance = _value(p, "probabilityOfPrecipitation") if p else None
-    # No chance reported; omit the field
+    # Determine if no chance of precipitation is reported
     if chance is None:
+        # None reported; omit the field
         return None
     # Return
     return f"PoP {chance}%" if c["compact"] else f"{chance}% chance of precipitation"
@@ -863,9 +927,10 @@ def _f_high_low(c):
 # _f_observation function
 def _f_observation(c):
     """Renders the latest station observation, unless it is older than the configured limit."""
-    # No observation available; omit the field
+    # Get the observation and determine if there is none
     o = c["weather"].get("obs")
     if not o:
+        # No observation; omit the field
         return None
     # Determine if the observation is too old to be useful
     max_age = c.get("max_obs_age", 120)
@@ -879,8 +944,9 @@ def _f_observation(c):
     temp = f"{round(o['temp_c'] * 9 / 5 + 32)}F"
     gust = round(o["gust_kmh"] / 1.609344) if o["gust_kmh"] is not None else None
     pressure = f"{round(o['pressure_hpa'])}hPa" if o["pressure_hpa"] is not None else None
-    # Append the pressure trend, if known
+    # Determine if both the pressure and its trend are known
     if pressure and o["trend"]:
+        # Both are known; append the trend
         pressure += f" {o['trend']}"
     # Determine if compact messages are enabled
     if c["compact"]:
@@ -905,9 +971,10 @@ def _f_observation(c):
 # _f_outlook function
 def _f_outlook(c):
     """Renders the forecast for the next daily period."""
-    # Need at least two periods; omit the field otherwise
+    # Get the daily periods and determine if there are fewer than two
     periods = c["weather"].get("daily") or []
     if len(periods) < 2:
+        # Too few periods; omit the field
         return None
     # Return
     return f"{periods[1]['name']}: {_abbr(periods[1]['shortForecast'], c['compact'])}"
@@ -916,8 +983,9 @@ def _f_outlook(c):
 # _f_sun function
 def _f_sun(c):
     """Renders today's sunrise and sunset, calculated locally."""
-    # No location available; omit the field
+    # Determine if no location is available
     if c["lat"] is None or c["lon"] is None:
+        # No location; omit the field
         return None
     # Calculate sunrise and sunset for the local date
     tz = c["tz"]
@@ -927,7 +995,7 @@ def _f_sun(c):
     # Determine if the sun stays up or down all day
     state = next((x for x in (rise, sset) if isinstance(x, str)), None)
     if state:
-        # Polar day or night
+        # Sun stays up or down; return polar day or night
         return "sun up all day" if state == "up" else "sun down all day"
     # Convert to local time
     rise, sset = rise.astimezone(tz), sset.astimezone(tz)
@@ -952,8 +1020,9 @@ def _f_moon(c):
 # _f_next_broadcast function
 def _f_next_broadcast(c):
     """Renders the time of the next scheduled broadcast."""
-    # Next broadcast unknown (for example, --once); omit the field
+    # Determine if the next broadcast is unknown (for example, with --once)
     if c["next_time"] is None:
+        # Unknown; omit the field
         return None
     # Show the date only if the next broadcast is not today
     tz = c["tz"]
@@ -1001,16 +1070,19 @@ def _fit(parts, max_bytes):
     RETURNS
     The message text.
     """
+    # Control variable
     out = ""
     # Iterate over the parts
     for part in parts:
+        # Add the part to the message so far
         candidate = f"{out}{SEP}{part}" if out else part
         # Determine if the part fits
         if len(candidate.encode("utf-8")) <= max_bytes:
             # Part fits; keep it
             out = candidate
+        # ElseIf determine if the message is still empty
         elif not out:
-            # Not even the first part fits; truncate it
+            # Message is empty and not even the first part fits; truncate it
             out = _truncate(part, max_bytes)
     # Return
     return out
@@ -1024,8 +1096,9 @@ def _alert_text(weather, compact):
     """
     # Get the unique events, preserving order
     events = list(dict.fromkeys(weather.get("alerts") or []))
-    # No alerts; nothing to say
+    # Determine if there are no alerts
     if not events:
+        # No alerts; nothing to say
         return None
     # Return
     return _clean_text(("ALERT: " if compact else "Weather alert: ") + ", ".join(events))
@@ -1035,10 +1108,9 @@ def _alert_text(weather, compact):
 def _clean_text(text):
     """
     DESCRIPTION
-    Removes control characters from message text: line breaks (including NEL and the Unicode line and paragraph
-    separators) and tabs become one space, and other C0 control characters, DEL, other C1 control characters and
-    Unicode bidirectional controls are dropped. Text without control
-    characters is returned unchanged.
+    Removes control characters from message text: tabs and line breaks (including NEL and the Unicode line and
+    paragraph separators) become one space, and other C0 control characters, DEL, other C1 control characters and
+    Unicode bidirectional controls are dropped. Text without control characters is returned unchanged.
     """
     # Return
     return CONTROL_OTHER.sub("", CONTROL_SPACES.sub(" ", text))
@@ -1058,10 +1130,11 @@ def _render_field(name, ctx):
     RETURNS
     The field text without control characters, or None to omit the field.
     """
+    # Try to render the field
     try:
         text = FIELD_RENDERERS[name](ctx)
     except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest of the message carries on
-        # Log the field and the error type and text (NWS data only; the configuration is not in the context)
+        # Failure; log the field and the error, and omit the field (the context holds NWS data, no configuration)
         log.warning("message field %s omitted: %s: %s", name, type(exc).__name__, exc)
         return None
     # Return
@@ -1082,8 +1155,9 @@ def build_alert_message(weather, compact, max_bytes=200):
     RETURNS
     The alert text, or None if there are no alerts.
     """
-    # Return
+    # Build the alert text
     text = _alert_text(weather, compact)
+    # Return, truncated to the byte limit
     return _truncate(text, max_bytes) if text else None
 
 
@@ -1125,9 +1199,10 @@ def build_message(now, tz, weather, msg_cfg, max_bytes=200, lat=None, lon=None, 
     parts = [text for text in (_render_field(f, ctx) for f in fields) if text]
     # Determine if alerts are shown inline
     if msg_cfg.get("alerts", "separate") == "inline":
-        # Inline; place the alert after the first field
+        # Inline; build the alert text and determine if there is any
         alert = _alert_text(weather, compact)
         if alert:
+            # Alert exists; place it after the first field
             parts.insert(min(1, len(parts)), alert)
     # Determine if every NWS forecast dataset that was wanted is missing
     nws_keys = {FIELD_DATA[f] for f in fields} & {"hourly", "daily", "obs"}
@@ -1159,19 +1234,21 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
     # Determine if fixed times are defined
     times = sched.get("times") or []
     if times:
-        # Times are defined; find the next occurrence of each today and tomorrow. fold=0 picks the first of a time
-        # that occurs twice (the repeated autumn hour), even when now is in the repeat, so it fires once only. Adding
-        # a timedelta already resets fold to 0 (PEP 495), but replace() would copy it, so it is set explicitly
+        # Times are defined; find the next occurrence of each today and tomorrow
         local = now.astimezone(tz)
         candidates = []
+        # Iterate over the times
         for t in times:
             hh, mm = (int(x) for x in t.split(":"))
+            # Iterate over today and tomorrow
             for day in (0, 1):
+                # Build the candidate; fold=0 (which replace() would not reset) fires a repeated autumn time once
                 c = (local + timedelta(days=day)).replace(hour=hh, minute=mm, second=0, microsecond=0, fold=0)
-                # Candidate is in the future (compared in UTC)
+                # Determine if the candidate is in the future (compared in UTC)
                 if c.astimezone(UTC) > now.astimezone(UTC):
+                    # Future; keep it
                     candidates.append(c)
-        # Return the earliest, normalized through UTC so a time in the spring-forward gap reads as the real local time
+        # Return the earliest, through UTC; a time in the skipped spring hour becomes an hour later by the clock
         return min(candidates, key=lambda candidate: candidate.astimezone(UTC)).astimezone(UTC).astimezone(tz)
     # Determine if a broadcast window is defined
     window = sched.get("broadcast_window")
@@ -1184,6 +1261,7 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
         candidates = []
         # Iterate over yesterday, today and tomorrow (a window may span midnight)
         for day in (-1, 0, 1):
+            # Get the window's start on that day
             date = local_now.date() + timedelta(days=day)
             hour, minute = divmod(start, 60)
             window_start = local_now.replace(
@@ -1192,14 +1270,15 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
             # Iterate over the slots within the window; the end is exclusive
             for offset in range(0, duration, int(sched["interval_minutes"])):
                 candidate = window_start + timedelta(minutes=offset)
-                # Slot is in the future; missed slots are not replayed
+                # Determine if the slot is in the future; missed slots are not replayed
                 if candidate.astimezone(UTC) > now.astimezone(UTC):
+                    # Future; keep it
                     candidates.append(candidate)
         # Determine if a slot was found
         if candidates:
             # Return the earliest, normalized through UTC (as above)
             return min(candidates, key=lambda candidate: candidate.astimezone(UTC)).astimezone(UTC).astimezone(tz)
-        # No slot was found
+        # No slot was found; raise
         raise ValueError("schedule.broadcast_window contains no future broadcast")
     # Neither times nor a window; the interval is relative to now (float() also accepts a numeric string, as
     # load_config does)
@@ -1244,7 +1323,9 @@ def has_fixed_location(cfg):
     RETURNS
     True if both location.latitude and location.longitude are set.
     """
+    # Get the location section
     loc = cfg.get("location") or {}
+    # Return
     return loc.get("latitude") is not None and loc.get("longitude") is not None
 
 
@@ -1264,15 +1345,17 @@ def build_messages(cfg, tz, next_time=None, allow_clock_fallback=False):
     RETURNS
     A dictionary with texts (list), time_source, and failed (NWS datasets that failed).
     """
-    # Get the retry policy and read the time from the GPS
+    # Get the retry policy and assume GPS time
     attempts, delay = retry_policy(cfg)
     time_source = "GPS time"
+    # Try to read the time from the GPS
     try:
         fix = with_retry(lambda: read_gpsd(cfg.get("gps", {})), "GPS read", attempts, delay)
         now = datetime.fromisoformat(fix["time"])
     except Exception as exc:
-        # GPS is unavailable; the system clock may stand in for --dry-run or when a fixed location is configured
+        # Failure; determine if the system clock may stand in (for --dry-run, or with a fixed location)
         if not (allow_clock_fallback or has_fixed_location(cfg)):
+            # Fallback is not allowed; raise
             raise
         # Fallback is allowed; label the time source clearly
         log.warning("GPS unavailable (%s); using SYSTEM CLOCK", exc)
@@ -1285,19 +1368,23 @@ def build_messages(cfg, tz, next_time=None, allow_clock_fallback=False):
     loc = cfg.get("location", {})
     lat = loc.get("latitude") if loc.get("latitude") is not None else fix.get("lat")
     lon = loc.get("longitude") if loc.get("longitude") is not None else fix.get("lon")
-    # Get the weather, if any is needed
+    # Get the datasets the message needs
     need = required_data(msg_cfg)
     weather = {}
+    # Determine if any weather is needed
     if need:
+        # Weather is needed; try to get it
         try:
-            # Weather requires a location
+            # Determine if the location is unknown
             if lat is None or lon is None:
+                # No location; weather requires one
                 raise RuntimeError("no location available")
             weather = get_weather(lat, lon, cfg.get("noaa", {}), need, msg_cfg.get("alert_filter"), (attempts, delay))
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
-            # Weather lookup failed; continue without it
+            # Failure; log it and continue without weather
             log.warning("weather lookup failed: %s", exc)
             weather = {"failed": sorted(need)}
+    # Record the datasets that failed
     result["failed"] = weather.get("failed", [])
     # Build the messages
     max_bytes = cfg.get("meshtastic", {}).get("max_message_bytes", 200)
@@ -1329,8 +1416,8 @@ def state_path(cfg):
     if path:
         # State file is configured; use it
         return path
-    # Fall back to the systemd state directory
-    state_dir = os.environ.get("STATE_DIRECTORY", "").split(":")[0]  # set by systemd StateDirectory=
+    # Fall back to the systemd state directory; systemd sets STATE_DIRECTORY from StateDirectory=
+    state_dir = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
     # Return
     return os.path.join(state_dir, "last_sent.json") if state_dir else None
 
@@ -1347,15 +1434,17 @@ def seconds_since_last_send(cfg):
     RETURNS
     The number of seconds, or None if it is unknown.
     """
-    # No state location; unknown
+    # Get the state location and determine if there is none
     path = state_path(cfg)
     if not path:
+        # No state location; the time is unknown
         return None
-    # Read the timestamp; a missing or unreadable file means unknown
+    # Try to read the timestamp and return the seconds since it
     try:
         with open(path, encoding="utf-8") as fh:
             return time.time() - float(json.load(fh)["last_sent"])
     except (OSError, ValueError, KeyError, TypeError):
+        # Failure; a missing or unreadable file means the time is unknown
         return None
 
 
@@ -1368,15 +1457,17 @@ def record_send(cfg):
     PARAMETERS
     cfg: The configuration dictionary.
     """
-    # No state location; nothing to record
+    # Get the state location and determine if there is none
     path = state_path(cfg)
     if not path:
+        # No state location; nothing to record
         return
-    # Write the timestamp
+    # Try to write the timestamp
     try:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump({"last_sent": time.time()}, fh)
     except OSError as exc:
+        # Failure; log it (it is not fatal)
         log.warning("could not write state file %s: %s", path, exc)
 
 
@@ -1395,38 +1486,48 @@ def send_messages(mcfg: dict[str, Any], texts: list[str], attempts: int, delay: 
     RAISES
     ValueError if attempts is less than 1; otherwise the last exception if every attempt fails.
     """
-    # At least one attempt must be made, or nothing would be sent and no error raised
+    # Determine if fewer than one attempt was requested; nothing would be sent and no error raised
     if attempts < 1:
+        # No attempts requested; raise
         raise ValueError(f"attempts must be at least 1, not {attempts}")
     # Control variable
     sent = 0
     # Iterate over the attempts
     for attempt in range(1, attempts + 1):
+        # Try to open the radio and send the remaining messages
         try:
-            # Open the radio
+            # Open the radio; nothing is submitted on this connection yet
             iface = open_interface(mcfg)
             submitted = False
+            # Try to send the messages; the radio is closed whatever happens
             try:
-                # Send the messages that have not been submitted
+                # Iterate over the messages that have not been submitted
                 while sent < len(texts):
+                    # Determine if an earlier message was sent
                     if sent:
-                        time.sleep(3)  # leave airtime between consecutive messages
+                        # Not the first message; leave airtime between consecutive messages
+                        time.sleep(3)
+                    # Submit the message, count it and log it
                     iface.sendText(texts[sent], channelIndex=mcfg.get("channel_index", 0))
                     submitted = True
                     sent += 1
                     log.info("broadcast: %s", texts[sent - 1])
             finally:
+                # Try to hold the connection open after a submission; the radio is closed even if this fails
                 try:
+                    # Determine if anything was submitted on this connection
                     if submitted:
+                        # Submitted; give the radio time to queue the messages before disconnecting
                         time.sleep(mcfg.get("post_send_delay_seconds", 5))
                 finally:
                     # Close the radio so the port lock is released
                     iface.close()
-            # Everything was sent
+            # Success; everything was sent
             return
         except Exception as exc:
-            # Out of attempts; give up
+            # Failure; determine if this was the last attempt
             if attempt == attempts:
+                # Out of attempts; give up
                 raise
             # Log, wait and try again
             log.warning("radio send failed (attempt %d/%d): %s; retrying in %gs", attempt, attempts, exc, delay)
@@ -1465,24 +1566,28 @@ def broadcast_once(cfg, tz, next_time=None, service=False):
     """
     # Determine if this is the service
     if service:
-        # Service; skip the broadcast if one was sent very recently (for example, after a restart loop)
+        # Service; get the duplicate guard's minimum gap and the time since the last send
         min_gap = cfg.get("schedule", {}).get("min_interval_seconds", 300)
         since = seconds_since_last_send(cfg)
+        # Determine if a broadcast was sent very recently (for example, before a restart)
         if since is not None and 0 <= since < min_gap:
+            # Sent too recently; log the skip and return
             summary("skipped", reason="duplicate-guard", last_sent_s_ago=round(since))
             return
     # Build the messages
     built = build_messages(cfg, tz, next_time)
     texts, failed = built["texts"], built["failed"]
-    # Nothing to send
+    # Determine if there is nothing to send
     if not texts:
+        # Nothing to send; log the skip and return
         summary("skipped", reason="nothing-to-send", failed=",".join(failed))
         return
     # Send the messages
     mcfg = cfg.get("meshtastic", {})
     send_messages(mcfg, texts, *retry_policy(cfg))
-    # Record the send for the duplicate guard
+    # Determine if this is the service
     if service:
+        # Service; record the send for the duplicate guard
         record_send(cfg)
     # Log the summary
     summary(
@@ -1508,23 +1613,27 @@ def dry_run(cfg, tz):
     RETURNS
     The process exit code: 0 if there is something to broadcast, otherwise 1.
     """
-    # Build the messages
+    # Get the byte limit and the next broadcast time, and build the messages
     max_bytes = cfg.get("meshtastic", {}).get("max_message_bytes", 200)
     next_time = next_run(cfg["schedule"], datetime.now(UTC), tz)
     built = build_messages(cfg, tz, next_time, allow_clock_fallback=True)
-    # Warn if the time did not come from the GPS
+    # Determine if the time did not come from the GPS
     if built["time_source"] != "GPS time":
+        # System clock; warn prominently
         print("*** WARNING: GPS unavailable - time below is the SYSTEM CLOCK, not GPS ***")
+    # Say that nothing is transmitted
     print("DRY RUN - nothing is transmitted")
-    # Report failed NWS lookups
+    # Determine if any NWS lookups failed
     if built["failed"]:
+        # Lookups failed; list them
         print(f"(NWS lookups that failed: {', '.join(built['failed'])})")
-    # Nothing to show
+    # Get the messages and determine if there are none
     texts = built["texts"]
     if not texts:
+        # No messages; say so and return failure
         print("(nothing to broadcast)")
         return 1
-    # Iterate over the messages
+    # Iterate over the messages; print each with its byte count
     for i, text in enumerate(texts, 1):
         print(f"--- message {i} of {len(texts)} ({len(text.encode('utf-8'))}/{max_bytes} bytes) ---")
         print(text)
@@ -1548,32 +1657,38 @@ def check(cfg, tz):
     # Import the radio checks
     import check_radios
 
-    # Describe the schedule
+    # Get the schedule and determine if fixed times are defined
     sched = cfg["schedule"]
     if sched.get("times"):
+        # Times are defined; list them
         schedule_text = "times " + ",".join(sched["times"])
+    # ElseIf determine if a broadcast window is defined
     elif sched.get("broadcast_window"):
+        # Window is defined; describe the interval within it
         window = sched["broadcast_window"]
         schedule_text = f"every {sched['interval_minutes']} min from {window['start']} to {window['end']}"
     else:
+        # Neither is defined; describe the interval
         schedule_text = f"every {sched['interval_minutes']} min"
+    # Report the configuration
     print(f"OK   config: loaded; time zone {tz.key}; schedule {schedule_text}")
     # Check the radios
     failures = check_radios.run_checks(cfg)
     # Get the location
     loc = cfg.get("location", {})
     lat, lon = loc.get("latitude"), loc.get("longitude")
-    # Check NOAA
+    # Try to reach NOAA
     try:
         # Determine if the location must come from the GPS
         if lat is None or lon is None:
             # No configured location; use the GPS position
             fix = read_gpsd(cfg.get("gps", {}))
             lat, lon = fix.get("lat"), fix.get("lon")
-        # Still no location
+        # Determine if there is still no location
         if lat is None or lon is None:
+            # No location; raise
             raise RuntimeError("no location: set location.latitude/longitude or get a GPS position fix")
-        # Request every dataset
+        # Request every dataset and get the failures
         weather = get_weather(
             lat,
             lon,
@@ -1583,15 +1698,19 @@ def check(cfg, tz):
             (1, 0),
         )
         failed = weather["failed"]
-        # Every lookup failed; NOAA is unreachable
+        # Determine if every lookup failed
         if len(failed) == 4:
+            # Every lookup failed; NOAA is unreachable
             raise RuntimeError("every NWS lookup failed; check internet access, noaa.api_url and noaa.user_agent")
-        # Report the result
+        # Determine if some lookups failed
         if failed:
+            # Some failed; warn and list them
             print(f"WARN NOAA: reachable, but these lookups failed: {', '.join(failed)}", file=sys.stderr)
         else:
+            # Every lookup succeeded; report OK
             print(f"OK   NOAA: all lookups succeeded for {lat:.4f},{lon:.4f}")
     except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
+        # Failure; count it and report it
         failures += 1
         print(f"FAIL NOAA: {exc}", file=sys.stderr)
     # Return
@@ -1626,8 +1745,9 @@ def main(argv=None):
         help="check config, GPS, LoRa radio and NOAA, then exit (briefly opens the radio)",
     )
     args = ap.parse_args(argv)
-    # --dry-run is for interactive use only
+    # Determine if --dry-run was requested without an interactive terminal
     if args.dry_run and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        # Not interactive; refuse and exit
         ap.error("--dry-run runs only from an interactive terminal")
     # Configure logging, load the configuration and set the time zone
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -1635,15 +1755,18 @@ def main(argv=None):
     tz = ZoneInfo(cfg.get("time_zone", "UTC"))
     # Determine if this is a health check
     if args.check:
+        # Health check; return 1 if any check failed
         return 1 if check(cfg, tz) else 0
     # Determine if this is a dry run
     if args.dry_run:
+        # Dry run; return its exit code
         return dry_run(cfg, tz)
     # Determine if this is a single broadcast
     if args.once:
+        # Single broadcast; broadcast and return success
         broadcast_once(cfg, tz)
         return 0
-    # Service loop
+    # No mode was given; run the service loop
     while True:
         # Determine the next broadcast
         now = datetime.now(UTC)
@@ -1652,10 +1775,11 @@ def main(argv=None):
         # Sleep in short steps until the target time
         while (remaining := (target - datetime.now(UTC)).total_seconds()) > 0:
             time.sleep(min(remaining, 30))
-        # Broadcast; a failure is logged and the loop continues
+        # Try to broadcast; a failure is logged and the loop continues
         try:
             broadcast_once(cfg, tz, next_run(cfg["schedule"], target, tz), service=True)
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
+            # Failure; log it and write a failed summary
             log.error("broadcast failed: %s", exc)
             summary("failed", error=type(exc).__name__ + ": " + str(exc))
 

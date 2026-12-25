@@ -32,13 +32,16 @@ Approved plans are kept in [plans/](plans/), named
   the systemd unit.
 - [../install.sh](../install.sh) and [../uninstall.sh](../uninstall.sh):
   Debian install and removal scripts.
-- [../LICENSE](../LICENSE): GNU GPL version 2.
+- [../LICENSE](../LICENSE): GNU GPL version 3 only (GPL-3.0-only);
+  version 1.0.0 was GPL-2.0-only.
+- [../SECURITY.md](../SECURITY.md): the security policy and safe set-up advice.
 
 ## Contributors
 
 Agents who have worked on this project, with their role. Each handoff adds
-anyone new. Commela builds the credits in the repo's root README from this
-list, so keep it accurate and don't remove past contributors.
+anyone new. Keep it accurate and don't remove past contributors. The list
+stays internal: the root README's Acknowledgements credit only Claude
+(Anthropic) and Claude Code, never individual agents.
 
 - Claude (consultant): onboarding setup and coordination
 - Snakey: Python expert; onboarding plan; `check_radios.py` review (2026-12-19)
@@ -47,3 +50,4 @@ list, so keep it accurate and don't remove past contributors.
 - Linny (2026-12-25): systemd unit sandbox, installer review and fixes, lab VM verification
 - PaulBlart (2026-12-25): security review (Part E)
 - Contesta (2026-12-25): suite audit
+- Commela (2026-12-25): README, SECURITY.md and comment review (Part F)

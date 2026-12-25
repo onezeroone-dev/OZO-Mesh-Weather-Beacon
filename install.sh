@@ -10,6 +10,7 @@
 # Install as a systemd service on Debian-based Linux. Run with sudo.
 # Re-running it upgrades an existing install and keeps the existing config.
 set -euo pipefail
+# Get the folder this script is in, which holds the release's files
 SRC="$(cd "$(dirname "$0")" && pwd)"
 # OZO_MTW_ROOT prefixes every installed path; it is only for the automated tests and is empty otherwise.
 ROOT="${OZO_MTW_ROOT:-}"
@@ -18,73 +19,81 @@ CONF="$ROOT/etc/ozo-meshtastic-tw"
 UNIT_DIR="$ROOT/etc/systemd/system"
 # Determine if OZO_MTW_ROOT is set; it is never needed for a real install
 if [ -n "$ROOT" ]; then
+  # OZO_MTW_ROOT is set; warn that files go under it
   echo "Warning: OZO_MTW_ROOT is set, so files go under $ROOT, not the real system paths (it is only for the automated tests)." >&2
 fi
 
 # Determine if the script is running as root
 if [ "$(id -u)" -ne 0 ]; then
+  # Not root; stop
   echo "Run this installer as root, for example: sudo $0" >&2
   exit 1
 fi
 
+# Install the system packages the service needs
 apt-get update
 apt-get install -y python3 python3-venv gpsd
 # Determine if the service user exists
 if ! id ozo-meshtastic >/dev/null 2>&1; then
-  # Determine if the ozo-meshtastic group already exists. userdel keeps a user's group while the group has other
-  # members, and useradd then refuses to create the user unless it is told to use that group.
+  # User does not exist; determine if its group survived (userdel keeps a group with other members, so useradd needs -g)
   if getent group ozo-meshtastic >/dev/null; then
+    # Group exists; create the user with that group as its primary group
     useradd --system --no-create-home --shell /usr/sbin/nologin -g ozo-meshtastic -G dialout ozo-meshtastic
   else
+    # Group does not exist; create the user and its group
     useradd --system --no-create-home --shell /usr/sbin/nologin -G dialout ozo-meshtastic
   fi
 fi
+# Create the code and config folders, copy the code and create the virtual environment
 install -d "$DEST" "$CONF"
 install -m 0644 "$SRC/ozo_meshtastic_tw.py" "$SRC/check_radios.py" "$SRC/requirements.txt" "$DEST/"
 python3 -m venv "$DEST/venv"
-# pip first: the venv starts with the system's bundled pip, which is often older than PyPI's and has known
-# vulnerabilities, and that pip runs as root for the next step.
+# Upgrade pip first; the venv's bundled pip is often older than PyPI's, with known vulnerabilities, and runs as root next
 "$DEST/venv/bin/pip" install --upgrade pip
-# --upgrade: re-running the installer takes the newest versions requirements.txt allows, security fixes included.
+# Install the dependencies; --upgrade takes the newest versions requirements.txt allows, security fixes included
 "$DEST/venv/bin/pip" install --upgrade -r "$DEST/requirements.txt"
-# Record the exact versions now in the venv (pip included), for pip-audit and to show what an upgrade changed.
-# The record is root's and readable by everyone (it holds only package names and versions); the record from
-# before the last change is kept beside it as .previous.
+# Record the exact versions now in the venv (pip included), for pip-audit and to show what an upgrade changed
 FREEZE="$DEST/requirements-installed.txt"
 "$DEST/venv/bin/pip" freeze --all > "$FREEZE.new"
+# Make the record readable by everyone; it holds only package names and versions
 chmod 0644 "$FREEZE.new"
 # Determine if this run changed the installed versions
 if [ -f "$FREEZE" ] && ! cmp -s "$FREEZE" "$FREEZE.new"; then
+  # Versions changed; keep the old record as .previous and say so
   mv -f "$FREEZE" "$FREEZE.previous"
   echo "The installed Python packages changed; the old list is in $FREEZE.previous."
 fi
+# Put the new record in place
 mv -f "$FREEZE.new" "$FREEZE"
 # Determine if a config already exists
 if [ ! -f "$CONF/config.json" ]; then
+  # No config; install the example, readable by the service group only
   install -m 0640 -o root -g ozo-meshtastic "$SRC/config.example.json" "$CONF/config.json"
 else
-  # Determine if the service can still read the config through its group. A config kept by uninstall.sh
-  # keeps the deleted group's ID, which a re-created ozo-meshtastic group may not get back (the ID may be
-  # unused, or reused by another group); give it back to the service group.
+  # Config exists; determine if the service has lost group access (a kept config may be root's, or an old group ID's)
   CONF_GROUP="$(stat -c %G "$CONF/config.json")"
   if [ "$CONF_GROUP" != "ozo-meshtastic" ] && [ "$CONF_GROUP" != "dialout" ]; then
+    # Wrong group; give the config back to the service group and say so
     chgrp ozo-meshtastic "$CONF/config.json"
     echo "Changed the group of $CONF/config.json from $CONF_GROUP to ozo-meshtastic so the service can read it."
   fi
-  # Determine if other users have any access to the config (it holds the location, an email address and any API
-  # key; write access would let them change what the service sends and where the key goes)
+  # Determine if other users have any access to the config (it holds the location, an email address and any API key)
   if [ -n "$(find "$CONF/config.json" -maxdepth 0 -perm /o=rwx)" ]; then
+    # Other users have access; remove it (write access would let them change what is sent and where the key goes)
     chmod o-rwx "$CONF/config.json"
     echo "Other users had access to $CONF/config.json; removed it (chmod o-rwx)."
   fi
 fi
-# Verify GPS and LoRa access as the service user; abort before installing the service if it fails.
+# Determine if the GPS and LoRa check fails as the service user
 if ! runuser -u ozo-meshtastic -- "$DEST/venv/bin/python" "$DEST/check_radios.py" --config "$CONF/config.json"; then
+  # Check failed; stop before installing the service
   echo "Radio check failed; the service was not installed. Fix the problem (see above) and re-run." >&2
   exit 1
 fi
+# Install and enable the unit; it is not started
 install -m 0644 "$SRC/systemd/ozo-meshtastic-tw.service" "$UNIT_DIR/"
 systemctl daemon-reload
 systemctl enable ozo-meshtastic-tw.service
+# Tell the operator what to do next
 echo "Edit $CONF/config.json, then: systemctl start ozo-meshtastic-tw"
 echo "To run the full check: sudo -u ozo-meshtastic $DEST/venv/bin/python $DEST/ozo_meshtastic_tw.py --config $CONF/config.json --check"

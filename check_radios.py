@@ -59,7 +59,7 @@ def check_gps(cfg: dict[str, Any]) -> None:
             (gcfg.get("gpsd_host", "127.0.0.1"), gcfg.get("gpsd_port", 2947)), timeout=gcfg.get("timeout_seconds", 15)
         ).close()
     except OSError as exc:
-        # gpsd could not be reached; raise a distinct exception so the hint can say why
+        # Failure; raise a distinct exception so the hint can say gpsd could not be reached
         raise GpsdUnreachable(exc) from exc
     # gpsd is reachable; read a fix (raises if none arrives before the timeout)
     fix = app.read_gpsd(gcfg)
@@ -85,7 +85,7 @@ def check_lora(cfg: dict[str, Any]) -> None:
     """
     # Open the radio (serial or TCP, per the configuration)
     iface = app.open_interface(cfg.get("meshtastic", {}))
-    # Make sure the radio is always closed, even if the node query fails
+    # Try to query the node; the radio is closed even if the query fails
     try:
         # Get the node information; an empty reply is treated as no information
         info = iface.getMyNodeInfo() or {}
@@ -98,6 +98,7 @@ def check_lora(cfg: dict[str, Any]) -> None:
                 "Run the check again in a minute.",
                 file=sys.stderr,
             )
+            # Return
             return
         # Report success, naming the node
         print(f"OK   LoRa: connected to Meshtastic node {node}")
@@ -163,8 +164,7 @@ def lora_hint(exc: BaseException, cfg: dict[str, Any]) -> str:
             f"could not reach meshtasticd at {mcfg.get('tcp_host', 'localhost')}; check that it is "
             "running ('systemctl status meshtasticd') and meshtastic.tcp_host."
         )
-    # Serial connection; determine if the failure was a permissions problem (pyserial raises SerialException
-    # with errno EACCES, which isn't a PermissionError)
+    # Serial; determine if permission was denied (pyserial raises a SerialException with errno EACCES for it)
     if isinstance(exc, PermissionError) or getattr(exc, "errno", None) == errno.EACCES:
         # Permission denied; the service user is missing from dialout
         return "permission denied on the serial port; the service user must be in the 'dialout' group."
@@ -196,19 +196,20 @@ def run_checks(cfg: dict[str, Any]) -> int:
     failures = 0
     # Iterate over the checks, each paired with its hint function
     for name, check, hint in (("GPS", check_gps, gps_hint), ("LoRa", check_lora, lora_hint)):
-        # Run the check
+        # Try to run the check
         try:
             check(cfg)
         except (Exception, SystemExit) as exc:  # noqa: BLE001 - every failure, even meshtastic's sys.exit, is reported
-            # The check failed; count it and report the hint and the underlying error
+            # Failure; determine if it is the GPS check with a fixed location configured
             if name == "GPS" and app.has_fixed_location(cfg):
-                # A fixed location makes the GPS optional; the service falls back to the system clock
+                # Fixed location; the GPS is optional, so warn that the service falls back to the system clock
                 print(
                     f"WARN GPS: unavailable, but a fixed location is configured so the service will use the "
                     f"SYSTEM CLOCK. ({str(exc) or type(exc).__name__})",
                     file=sys.stderr,
                 )
                 continue
+            # Required check failed; count it and report the hint and the underlying error
             failures += 1
             print(f"FAIL {name}: {hint(exc, cfg)}", file=sys.stderr)
             print(f"     (details: {str(exc) or type(exc).__name__})", file=sys.stderr)
