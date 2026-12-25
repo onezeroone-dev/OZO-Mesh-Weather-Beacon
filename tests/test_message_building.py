@@ -427,6 +427,47 @@ def test_control_characters_in_alert_names_are_removed() -> None:
     assert inline == "2026-12-25 12:00 MST | ALERT: Winter Storm Warning, Wind Advisory"
 
 
+# D8.9: C1 controls and Unicode bidi controls are dropped too; written as escapes so the test file shows them
+@pytest.mark.parametrize(
+    "char",
+    [
+        "\x80",
+        "\x85",
+        "\x9b",
+        "\x9f",
+        "\u061c",
+        "\u200e",
+        "\u200f",
+        "\u202a",
+        "\u202b",
+        "\u202c",
+        "\u202d",
+        "\u202e",
+        "\u2066",
+        "\u2067",
+        "\u2068",
+        "\u2069",
+    ],
+)
+def test_clean_text_drops_c1_and_bidi_controls(char: str) -> None:
+    assert app._clean_text(f"Winter{char}Storm {char}Warning{char}") == "WinterStorm Warning"
+
+
+def test_bidi_override_in_alert_name_cannot_reorder_the_message() -> None:
+    w = weather(alerts=["Tornado \u202eWarning\u202c", "\u2067Flood\u2069 Watch"])
+    assert app.build_alert_message(w, True) == "ALERT: Tornado Warning, Flood Watch"
+
+
+def test_clean_text_keeps_neighbours_of_the_removed_ranges() -> None:
+    # The characters either side of each removed range stay (U+200D is the zero-width joiner emoji use)
+    text = "a\x7e\xa0b\u061b\u061d\u200d\u2010\u2029\u202f\u2065\u206ac"
+    assert app._clean_text(text) == text
+
+
+def test_clean_text_still_turns_line_breaks_and_tabs_into_spaces() -> None:
+    assert app._clean_text("a\r\nb\tc\x0bd\x0ce\x1bf\x7f") == "a b c d ef"
+
+
 def test_clean_text_leaves_ordinary_text_alone() -> None:
     text = "Pt Cldy 34F wind NW 10mph | PoP 20% | sun 07:19-16:40 | é € 😀"
     assert app._clean_text(text) == text

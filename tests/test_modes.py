@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, patch
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -105,14 +105,14 @@ def test_time_zone_defaults_to_utc(tmp_path: Path) -> None:
 def test_unknown_time_zone_fails_at_startup_before_any_work(
     config_file: Path, example_config: dict[str, Any], mode: list[str]
 ) -> None:
-    # load_config doesn't check time_zone; main's ZoneInfo call refuses it before the first broadcast or loop pass
+    # load_config refuses the zone (D8.14) with a config error, before the first broadcast or loop pass
     example_config["time_zone"] = "Ozotest/Zz_Nowhere"
     config_file.write_text(json.dumps(example_config), encoding="utf-8")
     with (
         patch.object(app, "next_run") as next_run,
         patch.object(app, "broadcast_once") as broadcast,
         patch.object(app, "check") as check,
-        pytest.raises(ZoneInfoNotFoundError, match="Ozotest/Zz_Nowhere"),
+        pytest.raises(ValueError, match=r"^time_zone 'Ozotest/Zz_Nowhere' must be an IANA time zone name"),
     ):
         app.main(["--config", str(config_file), *mode])
     next_run.assert_not_called()

@@ -156,6 +156,49 @@ def test_fall_back_ambiguous_time_fires_at_the_first_occurrence() -> None:
     assert run({"times": ["01:30"]}, result) == utc(2026, 11, 2, 8, 30)
 
 
+# D8.6: a restart during the repeated hour (now is the second 01:xx, MST, fold 1) mustn't schedule it again
+@pytest.mark.parametrize(
+    "now",
+    [
+        utc(2026, 11, 1, 8, 0),  # 01:00 MST, before the repeated 01:30
+        utc(2026, 11, 1, 8, 29, 59),  # 01:29:59 MST
+        utc(2026, 11, 1, 8, 30),  # 01:30 MST itself
+        utc(2026, 11, 1, 8, 45),  # 01:45 MST
+    ],
+)
+def test_fall_back_restart_in_the_repeated_hour_does_not_fire_again(now: datetime) -> None:
+    assert now.astimezone(DENVER).fold == 1  # the test really starts in the repeat
+    assert run({"times": ["01:30"]}, now) == utc(2026, 11, 2, 8, 30)  # tomorrow 01:30 MST
+
+
+def test_fall_back_restart_in_the_repeated_hour_keeps_later_times() -> None:
+    # 01:10 MST: 01:30 has already fired (MDT); 02:15 and 07:00 come once each, at their only occurrence
+    now = utc(2026, 11, 1, 8, 10)
+    assert run({"times": ["01:30", "02:15", "07:00"]}, now) == utc(2026, 11, 1, 9, 15)
+    assert run({"times": ["01:30", "07:00"]}, now) == utc(2026, 11, 1, 14, 0)
+
+
+def test_fall_back_service_loop_fires_each_time_once_through_the_night() -> None:
+    # Follow the service loop from 23:00 MDT for six hours; every 10 minutes, a restart (next_run from a fresh now)
+    # must pick the same next broadcast as the loop that kept running
+    sched = {"times": ["00:30", "01:30", "01:59", "02:00", "03:00"]}
+    fired: list[datetime] = []
+    target = run(sched, utc(2026, 11, 1, 5, 0))
+    for step in range(6 * 6 + 1):
+        now = utc(2026, 11, 1, 5, 0) + timedelta(minutes=10 * step)
+        while target <= now:
+            fired.append(target)
+            target = run(sched, target)
+        assert run(sched, now) == target, now
+    assert fired == [
+        utc(2026, 11, 1, 6, 30),  # 00:30 MDT
+        utc(2026, 11, 1, 7, 30),  # 01:30 MDT; never 01:30 MST
+        utc(2026, 11, 1, 7, 59),  # 01:59 MDT
+        utc(2026, 11, 1, 9, 0),  # 02:00 MST (the clock never shows 02:00 MDT)
+        utc(2026, 11, 1, 10, 0),  # 03:00 MST
+    ]
+
+
 def test_fall_back_window_sends_each_wall_clock_slot_once() -> None:
     sched = {"interval_minutes": 60, "broadcast_window": {"start": "00:00", "end": "06:00"}}
     # 01:00 MDT is sent; the repeated 01:00 (MST) isn't; the next slot is 02:00 MST

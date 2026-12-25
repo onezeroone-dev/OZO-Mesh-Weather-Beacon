@@ -12,6 +12,7 @@ import copy
 import json
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfoNotFoundError
 
 import pytest
 
@@ -170,6 +171,20 @@ BAD_SETTINGS: list[tuple[str, dict[str, Any], str]] = [
     ("retry delay infinite", {"retry": {"delay_seconds": float("inf")}}, r"^retry\.attempts must be >= 1"),
     ("retry delay -infinite", {"retry": {"delay_seconds": float("-inf")}}, r"^retry\.attempts must be >= 1"),
     ("retry delay not a number", {"retry": {"delay_seconds": "soon"}}, r"^retry\.attempts must be >= 1"),
+    # D8.14: a zone ZoneInfo can't load is a config error naming the key and the value
+    (
+        "time zone unknown",
+        {"time_zone": "Mars/Olympus_Mons"},
+        r"^time_zone 'Mars/Olympus_Mons' must be an IANA time zone name \(e\.g\. America/Denver\)$",
+    ),
+    ("time zone wrong case", {"time_zone": "america/denver"}, r"^time_zone 'america/denver' must be an IANA"),
+    ("time zone a directory", {"time_zone": "America"}, r"^time_zone 'America' must be an IANA"),
+    ("time zone empty", {"time_zone": ""}, r"^time_zone '' must be an IANA"),
+    ("time zone a path", {"time_zone": "../../etc/passwd"}, r"^time_zone '\.\./\.\./etc/passwd' must be an IANA"),
+    ("time zone absolute path", {"time_zone": "/etc/localtime"}, r"^time_zone '/etc/localtime' must be an IANA"),
+    ("time zone null", {"time_zone": None}, r"^time_zone None must be an IANA"),
+    ("time zone a number", {"time_zone": -7}, r"^time_zone -7 must be an IANA"),
+    ("time zone a list", {"time_zone": ["America/Denver"]}, r"^time_zone \['America/Denver'\] must be an IANA"),
     (
         "post-send delay negative",
         {"meshtastic": {"post_send_delay_seconds": -0.1}},
@@ -201,6 +216,9 @@ def test_times_take_precedence_so_window_and_interval_are_not_checked(tmp_path: 
         {"retry": {"attempts": 1, "delay_seconds": 0}},
         {"retry": {"attempts": "2", "delay_seconds": "1.5"}},  # numeric text has always been accepted
         {"meshtastic": {"post_send_delay_seconds": 0}},
+        {"time_zone": "America/Denver"},
+        {"time_zone": "UTC"},
+        {"time_zone": "Etc/GMT+7"},
         {"schedule": {"interval_minutes": 15, "broadcast_window": {"start": "22:00", "end": "02:00"}}},
     ],
 )
@@ -219,3 +237,9 @@ def test_parse_hhmm_returns_minutes_after_midnight() -> None:
 def test_parse_hhmm_rejects_out_of_range_or_malformed(text: str) -> None:
     with pytest.raises(ValueError, match=r"."):  # the message is the bad text or int()'s own
         app._parse_hhmm(text)
+
+
+def test_bad_time_zone_chains_the_original_error(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"^time_zone 'Mars/Olympus_Mons'") as info:
+        app.load_config(write(tmp_path, copy.deepcopy(BASE) | {"time_zone": "Mars/Olympus_Mons"}))
+    assert isinstance(info.value.__cause__, ZoneInfoNotFoundError)

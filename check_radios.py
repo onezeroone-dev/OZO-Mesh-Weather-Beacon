@@ -10,7 +10,7 @@
 """Verify that the GPS (via gpsd) and the Meshtastic LoRa radio are usable. Exits non-zero on failure."""
 # DESCRIPTION
 # Checks the GPS and the LoRa radio the same way the service uses them. Nothing is transmitted.
-# Prints an OK or FAIL line for each radio, with a hint for each failure, and exits non-zero if either fails.
+# Prints an OK, WARN or FAIL line for each radio, with a hint for each failure, and exits non-zero if either fails.
 # EXAMPLE
 # venv/bin/python check_radios.py --config config.json
 # NOTES
@@ -77,7 +77,8 @@ def check_lora(cfg: dict[str, Any]) -> None:
     cfg: The configuration dictionary (the "meshtastic" section is used).
 
     RETURNS
-    Nothing. Prints an OK line on success.
+    Nothing. Prints an OK line on success, or a WARN line (not counted as a failure) if the radio opens but returns
+    no node information.
 
     RAISES
     Whatever the Meshtastic library raises when the radio cannot be opened.
@@ -88,9 +89,18 @@ def check_lora(cfg: dict[str, Any]) -> None:
     try:
         # Get the node information; an empty reply is treated as no information
         info = iface.getMyNodeInfo() or {}
-        user = info.get("user", {})
+        node = (info.get("user") or {}).get("longName") or info.get("num")
+        # Determine if the radio identified itself
+        if node is None:
+            # No node name or number; the radio opened but may not be ready (a warning, not a failure)
+            print(
+                "WARN LoRa: the radio opened but returned no node information; it may still be starting up. "
+                "Run the check again in a minute.",
+                file=sys.stderr,
+            )
+            return
         # Report success, naming the node
-        print(f"OK   LoRa: connected to Meshtastic node {user.get('longName') or info.get('num')}")
+        print(f"OK   LoRa: connected to Meshtastic node {node}")
     finally:
         # Close the radio so the port lock is released
         iface.close()

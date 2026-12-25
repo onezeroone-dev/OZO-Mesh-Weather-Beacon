@@ -45,10 +45,51 @@ def test_times_rejects_bad_entry_naming_it(tmp_path: Path, entry: object) -> Non
     assert repr(entry) in str(info.value)
 
 
-@pytest.mark.parametrize("times", ["07:00", {"at": "07:00"}, 7])
+@pytest.mark.parametrize("times", ["07:00", 7, True])
 def test_times_must_be_a_list(tmp_path: Path, times: object) -> None:
     with pytest.raises(ValueError, match=r"schedule\.times must be a list"):
         app.load_config(write_config(tmp_path, {"times": times}))
+
+
+# Version 1.0.0 used an object's keys as the times (next_run iterated it); D8.5 keeps that working, deprecated
+def test_times_object_uses_its_keys_with_a_deprecation_warning(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = write_config(tmp_path, {"times": {"19:30": "evening", "07:00": None}})
+    with caplog.at_level("WARNING", logger="ozo-meshtastic-tw"):
+        cfg = app.load_config(path)
+    assert cfg["schedule"]["times"] == ["19:30", "07:00"]
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+        (
+            "WARNING",
+            (
+                "schedule.times as a JSON object is deprecated (its keys are used as the times and its values are "
+                'ignored); use a list of "HH:MM" strings, e.g. ["07:00", "19:00"]'
+            ),
+        )
+    ]
+    # 06:00 Denver: the earliest key, 07:00, is next (14:00 UTC)
+    assert app.next_run(cfg["schedule"], datetime(2026, 12, 25, 13, 0, tzinfo=UTC), DENVER) == datetime(
+        2026, 12, 25, 14, 0, tzinfo=UTC
+    )
+
+
+def test_times_object_keys_are_validated_like_list_entries(tmp_path: Path) -> None:
+    path = write_config(tmp_path, {"times": {"07:00": 1, "7:00am": 2}})
+    with pytest.raises(ValueError, match=r"^schedule\.times entry '7:00am' must be HH:MM"):
+        app.load_config(path)
+
+
+def test_times_list_logs_no_deprecation_warning(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING", logger="ozo-meshtastic-tw"):
+        cfg = app.load_config(write_config(tmp_path, {"times": ["07:00"]}))
+    assert cfg["schedule"]["times"] == ["07:00"]
+    assert caplog.records == []
+
+
+def test_empty_times_object_falls_back_to_the_interval(tmp_path: Path) -> None:
+    cfg = app.load_config(write_config(tmp_path, {"times": {}, "interval_minutes": 60}))
+    assert app.next_run(cfg["schedule"], NOW, DENVER) == datetime(2026, 12, 25, 13, 0, tzinfo=UTC)
 
 
 # interval_minutes as a JSON string passed int() in load_config, then crashed next_run in the service loop

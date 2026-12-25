@@ -29,7 +29,7 @@ import time
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from urllib.parse import urljoin, urlsplit
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Imports: third party
 import requests
@@ -86,9 +86,11 @@ ABBREVIATIONS = [
         ("Isolated", "Iso"),
     )
 ]
-# Control characters in message text: line breaks and tabs become one space, the rest (C0 and DEL) are dropped
+# Control characters in message text: line breaks and tabs become one space; the rest are dropped: other C0, DEL,
+# C1 (U+0080-U+009F) and the Unicode bidirectional controls (marks LRM, RLM and ALM, embeddings and overrides
+# U+202A-U+202E, isolates U+2066-U+2069), which could make a message display in a misleading order
 CONTROL_SPACES = re.compile(r"[\t\n\v\f\r]+")
-CONTROL_OTHER = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
+CONTROL_OTHER = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 # The longest line accepted from gpsd (its reports are a few KiB at most) and the most NWS redirects followed
 GPSD_MAX_LINE = 64 * 1024
 NWS_MAX_REDIRECTS = 5
@@ -109,6 +111,10 @@ def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
 
     RAISES
     ValueError if a setting is invalid or has been replaced (quiet_hours).
+
+    NOTES
+    schedule.times given as a JSON object (accepted by version 1.0.0) is deprecated: a warning is logged and its keys
+    are used as the times, as version 1.0.0 did.
     """
     # Load the configuration
     with open(path, encoding="utf-8") as fh:
@@ -122,6 +128,14 @@ def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
     # Determine if fixed times are defined (they take precedence over the interval and window)
     times = sched.get("times")
     if times:
+        # Determine if the times are an object (version 1.0.0 used its keys as the times; kept for compatibility)
+        if isinstance(times, dict):
+            # Object; warn, and use its keys as the list of times from here on
+            log.warning(
+                "schedule.times as a JSON object is deprecated (its keys are used as the times and its values are "
+                'ignored); use a list of "HH:MM" strings, e.g. ["07:00", "19:00"]'
+            )
+            times = sched["times"] = list(times)
         # Times must be a list; next_run would otherwise fail later, inside the service loop
         if not isinstance(times, list):
             raise ValueError('schedule.times must be a list of "HH:MM" strings')
@@ -179,6 +193,12 @@ def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
     noaa = cfg.get("noaa", {})
     if noaa.get("api_key") and _origin(noaa.get("api_url") or "https://api.weather.gov")[0] != "https":
         log.warning("noaa.api_key is not sent because noaa.api_url is not an https address")
+    # Validate the time zone; ZoneInfo would otherwise fail later with a less helpful error
+    zone = cfg.get("time_zone", "UTC")
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError, TypeError, OSError) as exc:
+        raise ValueError(f"time_zone {zone!r} must be an IANA time zone name (e.g. America/Denver)") from exc
     # Validate the post-send connection hold time
     hold = cfg.get("meshtastic", {}).get("post_send_delay_seconds", 5)
     if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not math.isfinite(hold) or hold < 0:
@@ -1015,7 +1035,8 @@ def _clean_text(text):
     """
     DESCRIPTION
     Removes control characters from message text: line breaks and tabs become one space, and other C0 control
-    characters and DEL are dropped. Text without control characters is returned unchanged.
+    characters, DEL, C1 control characters and Unicode bidirectional controls are dropped. Text without control
+    characters is returned unchanged.
     """
     # Return
     return CONTROL_OTHER.sub("", CONTROL_SPACES.sub(" ", text))
@@ -1136,13 +1157,15 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
     # Determine if fixed times are defined
     times = sched.get("times") or []
     if times:
-        # Times are defined; find the next occurrence of each today and tomorrow
+        # Times are defined; find the next occurrence of each today and tomorrow. fold=0 picks the first of a time
+        # that occurs twice (the repeated autumn hour), even when now is in the repeat, so it fires once only. Adding
+        # a timedelta already resets fold to 0 (PEP 495), but replace() would copy it, so it is set explicitly
         local = now.astimezone(tz)
         candidates = []
         for t in times:
             hh, mm = (int(x) for x in t.split(":"))
             for day in (0, 1):
-                c = (local + timedelta(days=day)).replace(hour=hh, minute=mm, second=0, microsecond=0)
+                c = (local + timedelta(days=day)).replace(hour=hh, minute=mm, second=0, microsecond=0, fold=0)
                 # Candidate is in the future (compared in UTC)
                 if c.astimezone(UTC) > now.astimezone(UTC):
                     candidates.append(c)

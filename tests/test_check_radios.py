@@ -106,16 +106,58 @@ def test_check_lora_names_the_node_and_closes(capsys: pytest.CaptureFixture[str]
 
 
 @pytest.mark.parametrize(
-    ("info", "name"), [({"num": 1234}, "1234"), ({"num": 1234, "user": {}}, "1234"), (None, "None")]
+    ("info", "name"),
+    [({"num": 1234}, "1234"), ({"num": 1234, "user": {}}, "1234"), ({"num": 1234, "user": None}, "1234")],
 )
 def test_check_lora_falls_back_to_the_node_number(
-    info: dict[str, Any] | None, name: str, capsys: pytest.CaptureFixture[str]
+    info: dict[str, Any], name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     iface = Mock()
     iface.getMyNodeInfo.return_value = info
     with patch.object(check_radios.app, "open_interface", return_value=iface):
         check_radios.check_lora({})
     assert capsys.readouterr().out == f"OK   LoRa: connected to Meshtastic node {name}\n"
+
+
+LORA_NO_INFO = (
+    "WARN LoRa: the radio opened but returned no node information; it may still be starting up. "
+    "Run the check again in a minute.\n"
+)
+
+
+# D8.8: no node information is a warning (printed to stderr like the GPS warning), not "OK ... node None"
+@pytest.mark.parametrize("info", [None, {}, {"user": {}}, {"user": {"longName": ""}, "num": None}])
+def test_check_lora_without_node_information_warns_and_closes(
+    info: dict[str, Any] | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    iface = Mock()
+    iface.getMyNodeInfo.return_value = info
+    with patch.object(check_radios.app, "open_interface", return_value=iface):
+        check_radios.check_lora({})
+    iface.close.assert_called_once_with()
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert out.err == LORA_NO_INFO
+
+
+def test_run_checks_lora_warning_is_not_a_failure(capsys: pytest.CaptureFixture[str]) -> None:
+    iface = Mock()
+    iface.getMyNodeInfo.return_value = None
+    with patch.object(check_radios, "check_gps"), patch.object(check_radios.app, "open_interface", return_value=iface):
+        assert check_radios.run_checks({}) == 0
+    out = capsys.readouterr()
+    assert "OK   LoRa" not in out.out
+    assert out.err == LORA_NO_INFO
+
+
+def test_main_exits_0_when_lora_only_warns(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "ozotest-zz-config.json"
+    path.write_text(json.dumps({"schedule": {"interval_minutes": 60}}), encoding="utf-8")
+    iface = Mock()
+    iface.getMyNodeInfo.return_value = None
+    with patch.object(check_radios, "check_gps"), patch.object(check_radios.app, "open_interface", return_value=iface):
+        assert check_radios.main(["--config", str(path)]) == 0
+    assert capsys.readouterr().err == LORA_NO_INFO
 
 
 def test_check_lora_closes_the_radio_when_the_query_fails() -> None:
