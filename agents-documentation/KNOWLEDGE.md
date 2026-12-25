@@ -10,8 +10,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   `.venv\Scripts\python -m pip install -r requirements-dev.txt` (dev tools
   pinned there; deployed deps in `requirements.txt` stay unpinned, D5).
   Lint and types: `ruff check .`, `ruff format --check .`, `mypy` (settings
-  in `pyproject.toml`). **Verified** 2026-12-25: Windows 3.14 393 passed,
-  10 skipped (Linux-only installer tests); WSL Debian 3.13.5 403 passed.
+  in `pyproject.toml`). **Verified** 2026-12-25 (78b185e): Windows 3.14 513 passed,
+  26 skipped (Linux-only installer tests); WSL Debian 3.13.5 539 passed,
+  as a normal user.
   The old `python -m unittest discover -s tests` still runs the
   unittest-style tests only. No Python 3.13 on this Windows machine; use WSL
   Debian or the lab VM for 3.13, on a separate copy (the `/mnt/c` checkout
@@ -212,3 +213,14 @@ mutants); `install.sh`, `uninstall.sh` and the risky parts of
 `ozo_meshtastic_tw.py` and `check_radios.py` in full. Not run: the Debian
 13 lab VM (WSL Debian gave Python 3.13 faithfully), any live test (none
 exist), the real installers.
+
+## Contesta's second audit (2026-12-25, D8 changes)
+
+**Verdict: green, sound.** On 0a8a8f4: Windows 509 passed, 26 skipped; WSL
+Debian 535 passed as uid 1000; Ruff and mypy clean. 34 targeted mutants
+(P01-P21 Python, S01-S13 installer): 31 killed. Survivors: P05 (no `fold=`,
+equivalent: timedelta arithmetic resets `fold`), P17 (`if not node:`,
+equivalent: Meshtastic reserves node numbers 0-3, mesh.proto and
+firmware `NodeDB.cpp` `NUM_RESERVED`), S09 (record `chmod 0644`; closed by
+Linny in d7bfe96 with umask 077/000 subtests). Gap M2 (D8.7 `status=ok`
+end to end) closed by Snakey in 35a0992.

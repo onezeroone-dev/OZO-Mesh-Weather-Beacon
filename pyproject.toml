@@ -2,7 +2,7 @@
 # builds a venv from requirements.txt. requires-python records the oldest supported Python (the Pi's 3.13);
 # keep version in step with releases.
 [project]
-name = "ozo-meshtastic-time-and-weather"
+name = "ozo-mesh-weather-beacon"
 version = "1.0.0"
 requires-python = ">=3.13"
 
