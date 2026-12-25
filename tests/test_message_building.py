@@ -325,14 +325,26 @@ def test_build_message_skips_parts_that_overflow_but_keeps_later_ones_that_fit()
     assert len(text.encode("utf-8")) == 160  # exactly at the limit: <= is inclusive
 
 
-def test_build_message_default_limit_is_200_bytes() -> None:
-    nxt = datetime(2026, 12, 25, 20, 0, tzinfo=UTC)
-    msg_cfg = {"compact": False}
-    default = app.build_message(NOW, DENVER, weather(), msg_cfg, lat=39.7392, lon=-104.9903, next_time=nxt)
-    unlimited = app.build_message(NOW, DENVER, weather(), msg_cfg, 1000, 39.7392, -104.9903, nxt)
-    assert len(unlimited.encode("utf-8")) > 200  # the full format doesn't fit, so the default must trim it
-    assert len(default.encode("utf-8")) <= 200
-    assert default == app.build_message(NOW, DENVER, weather(), msg_cfg, 200, 39.7392, -104.9903, nxt)
+@pytest.mark.parametrize(("event_len", "keeps_alert"), [(170, True), (171, False)])
+def test_build_message_default_limit_is_200_bytes(event_len: int, keeps_alert: bool) -> None:
+    # "2026-12-25 12:00 MST" (20) + " | " (3) + "ALERT: " (7) + the event: 200 bytes at 170, 201 at 171
+    event = "E" * event_len
+    msg_cfg = {"fields": ["time"], "alerts": "inline"}
+    text = app.build_message(NOW, DENVER, weather(alerts=[event]), msg_cfg)
+    full = f"2026-12-25 12:00 MST | ALERT: {event}"
+    if keeps_alert:
+        assert len(full.encode("utf-8")) == 200
+        assert text == full
+    else:
+        assert len(full.encode("utf-8")) == 201
+        assert text == "2026-12-25 12:00 MST"
+
+
+@pytest.mark.parametrize(("event_len", "expected_len"), [(193, 200), (194, 200)])
+def test_build_alert_message_default_limit_is_200_bytes(event_len: int, expected_len: int) -> None:
+    # "ALERT: " (7) + the event: 200 bytes is kept whole, 201 bytes is truncated to 200
+    text = "ALERT: " + "E" * event_len
+    assert app.build_alert_message({"alerts": ["E" * event_len]}, True) == text[:expected_len]
 
 
 def test_inline_alert_goes_after_the_first_field() -> None:

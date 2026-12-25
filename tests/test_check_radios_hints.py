@@ -30,6 +30,13 @@ def test_dialout_hint_for_permission_error() -> None:
     assert "dialout" in check_radios.lora_hint(PermissionError(errno.EACCES, "Permission denied"), SERIAL_CFG)
 
 
+def test_dialout_hint_for_permission_error_without_errno() -> None:
+    # A PermissionError raised with a message only has errno None; its type alone must give the hint
+    exc = PermissionError("Permission denied")
+    assert exc.errno is None
+    assert "dialout" in check_radios.lora_hint(exc, SERIAL_CFG)
+
+
 @pytest.mark.parametrize(
     "exc",
     [

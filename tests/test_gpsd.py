@@ -40,8 +40,10 @@ class FakeGpsdSocket:
 
     def recv(self, size: int) -> bytes:
         assert size == 4096
-        # An exhausted script behaves like gpsd closing the connection
-        item = self.chunks.pop(0) if self.chunks else b""
+        # An exhausted script is a test bug: script gpsd closing the connection explicitly as b""
+        if not self.chunks:
+            raise AssertionError("read_gpsd read past the end of the scripted chunks")
+        item = self.chunks.pop(0)
         if isinstance(item, BaseException):
             raise item
         return item
@@ -139,9 +141,11 @@ def test_recv_timeout_raises_runtime_error(gpsd: dict[str, Any]) -> None:
 
 
 def test_connection_closed_raises_runtime_error(gpsd: dict[str, Any]) -> None:
-    gpsd["chunks"] = [report(**{"class": "VERSION"})]
-    with pytest.raises(RuntimeError, match="no GPS fix"):
+    # gpsd closes the connection (recv returns b""); the reader must stop there, not read on
+    gpsd["chunks"] = [report(**{"class": "VERSION"}), b"", report(**TPV_FIX)]
+    with pytest.raises(RuntimeError, match=r"^no GPS fix/time received from gpsd$"):
         app.read_gpsd({})
+    assert gpsd["sock"].chunks == [report(**TPV_FIX)]
 
 
 def test_deadline_stops_reading(gpsd: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:

@@ -44,8 +44,10 @@ None.
 
 ## Next steps
 
-1. **Contesta's gaps** (KNOWLEDGE.md, "Contesta's audit"), if any are
-   open: hand them to Snakey (Python) or Linny (shell, systemd).
+1. **Contesta's gaps: closed** the same night (Snakey: M22, M40, M45,
+   M58; Linny: S10-S13, all mutants killed; final Windows run 455 passed,
+   20 skipped, exit 0). Her re-run on the final tests is still to do
+   (optional, quick).
 2. **The human's open questions** (below), then:
 3. **The rename to OZO Mesh Weather Beacon (D7)**, from the approved
    [rename plan](plans/ozo-mesh-weather-beacon-rename-plan-1.md); left for
@@ -116,6 +118,9 @@ None.
 12. **Dependabot alerts** are off (I-10); on or off?
 13. **The old root venv** (`Lib/`, `Scripts/`, `Include/`, `pyvenv.cfg`):
     OK to delete?
+15. **`time_zone`:** a bad zone stops the program at startup with a raw
+    `ZoneInfoNotFoundError` (no crash loop past startup? systemd restarts it
+    every 30 s). Validate it in `load_config` with a clear message?
 14. Whether to release after Part F and the rename (a version number and
     `merge-release`).
 
