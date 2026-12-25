@@ -116,7 +116,16 @@ supersedes the old one, and note that in the old entry.
   14. `time_zone` is validated in `load_config` with a clear message.
   15. Release: decided after Part F and the rename; the bench check comes
       first.
+  16. (Same day, from Linny's and Snakey's findings.) The installer also
+      upgrades the venv's pip before the dependencies (Debian's pip 25.1.1
+      had six advisories and runs as root against PyPI).
+  17. 11 widened: `chmod o-rwx`, so a world-writable config loses world
+      write too.
+  18. Unicode line breaks (U+2028, U+2029, NEL) in mesh text become
+      spaces, like ordinary line breaks.
 - **Why:** backwards compatibility first (5, 7), cheap hardening where the
-  cost is low (1, 9, 11, 12, 14), and an audit trail for upgrades (1, 2).
+  cost is low (1, 9, 11, 12, 14, 16, 17), and an audit trail for upgrades
+  (1, 2). Note on 6: Snakey showed the old code already fired once
+  (timedelta arithmetic resets `fold`); the fix makes it explicit.
 - **Revisit if:** the bench check shows armhf wheels for every dependency
   (then reconsider `--only-binary`).
