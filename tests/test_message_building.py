@@ -432,7 +432,8 @@ def test_control_characters_in_alert_names_are_removed() -> None:
     "char",
     [
         "\x80",
-        "\x85",
+        "\x84",
+        "\x86",
         "\x9b",
         "\x9f",
         "\u061c",
@@ -460,12 +461,22 @@ def test_bidi_override_in_alert_name_cannot_reorder_the_message() -> None:
 
 def test_clean_text_keeps_neighbours_of_the_removed_ranges() -> None:
     # The characters either side of each removed range stay (U+200D is the zero-width joiner emoji use)
-    text = "a\x7e\xa0b\u061b\u061d\u200d\u2010\u2029\u202f\u2065\u206ac"
+    text = "a\x7e\xa0b\u061b\u061d\u200d\u2010\u2027\u202f\u2065\u206ac"
     assert app._clean_text(text) == text
 
 
 def test_clean_text_still_turns_line_breaks_and_tabs_into_spaces() -> None:
     assert app._clean_text("a\r\nb\tc\x0bd\x0ce\x1bf\x7f") == "a b c d ef"
+
+
+# Unicode line breaks become a space like LF: NEL (U+0085, a C1 code but a line break), U+2028 and U+2029
+@pytest.mark.parametrize("char", ["\x85", "\u2028", "\u2029"])
+def test_clean_text_turns_unicode_line_breaks_into_spaces(char: str) -> None:
+    assert app._clean_text(f"Winter{char}Storm{char}{char}Warning") == "Winter Storm Warning"
+
+
+def test_unicode_line_breaks_mixed_with_ascii_ones_become_one_space() -> None:
+    assert app._clean_text("Snow\r\n\u2028\x85\tthen\u2029Rain") == "Snow then Rain"
 
 
 def test_clean_text_leaves_ordinary_text_alone() -> None:

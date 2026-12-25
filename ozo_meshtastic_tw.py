@@ -86,11 +86,12 @@ ABBREVIATIONS = [
         ("Isolated", "Iso"),
     )
 ]
-# Control characters in message text: line breaks and tabs become one space; the rest are dropped: other C0, DEL,
-# C1 (U+0080-U+009F) and the Unicode bidirectional controls (marks LRM, RLM and ALM, embeddings and overrides
-# U+202A-U+202E, isolates U+2066-U+2069), which could make a message display in a misleading order
-CONTROL_SPACES = re.compile(r"[\t\n\v\f\r]+")
-CONTROL_OTHER = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+# Control characters in message text: tabs and line breaks (LF, VT, FF, CR, NEL U+0085 and the line and paragraph
+# separators U+2028 and U+2029) become one space; the rest are dropped: other C0, DEL, other C1 (U+0080-U+009F) and
+# the Unicode bidirectional controls (marks LRM, RLM and ALM, embeddings and overrides U+202A-U+202E, isolates
+# U+2066-U+2069), which could make a message display in a misleading order
+CONTROL_SPACES = re.compile(r"[\t\n\v\f\r\x85\u2028\u2029]+")
+CONTROL_OTHER = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x84\x86-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 # The longest line accepted from gpsd (its reports are a few KiB at most) and the most NWS redirects followed
 GPSD_MAX_LINE = 64 * 1024
 NWS_MAX_REDIRECTS = 5
@@ -1034,8 +1035,9 @@ def _alert_text(weather, compact):
 def _clean_text(text):
     """
     DESCRIPTION
-    Removes control characters from message text: line breaks and tabs become one space, and other C0 control
-    characters, DEL, C1 control characters and Unicode bidirectional controls are dropped. Text without control
+    Removes control characters from message text: line breaks (including NEL and the Unicode line and paragraph
+    separators) and tabs become one space, and other C0 control characters, DEL, other C1 control characters and
+    Unicode bidirectional controls are dropped. Text without control
     characters is returned unchanged.
     """
     # Return
