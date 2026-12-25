@@ -1,0 +1,30 @@
+{
+  "properties": {
+    "periods": [
+      {
+        "number": 1,
+        "startTime": "2026-12-25T11:00:00-07:00",
+        "endTime": "2026-12-25T12:00:00-07:00",
+        "isDaytime": true,
+        "temperature": 29,
+        "temperatureUnit": "F",
+        "probabilityOfPrecipitation": {"unitCode": "wmoUnit:percent", "value": 90},
+        "windSpeed": "5 mph",
+        "windDirection": "S",
+        "shortForecast": "Ozotest Stale Period"
+      },
+      {
+        "number": 2,
+        "startTime": "2026-12-25T12:00:00-07:00",
+        "endTime": "2026-12-25T13:00:00-07:00",
+        "isDaytime": true,
+        "temperature": 34,
+        "temperatureUnit": "F",
+        "probabilityOfPrecipitation": {"unitCode": "wmoUnit:percent", "value": 20},
+        "windSpeed": "10 mph",
+        "windDirection": "NW",
+        "shortForecast": "Partly Cloudy"
+      }
+    ]
+  }
+}

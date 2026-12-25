@@ -1,0 +1,7 @@
+{
+  "properties": {
+    "forecast": "https://ozotest-zz-nws.invalid/gridpoints/OZT/1,2/forecast",
+    "forecastHourly": "https://ozotest-zz-nws.invalid/gridpoints/OZT/1,2/forecast/hourly",
+    "observationStations": "https://ozotest-zz-nws.invalid/gridpoints/OZT/1,2/stations"
+  }
+}

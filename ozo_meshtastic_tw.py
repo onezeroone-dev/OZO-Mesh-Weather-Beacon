@@ -1026,8 +1026,8 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
                 # Candidate is in the future (compared in UTC)
                 if c.astimezone(UTC) > now.astimezone(UTC):
                     candidates.append(c)
-        # Return the earliest
-        return min(candidates, key=lambda candidate: candidate.astimezone(UTC))
+        # Return the earliest, normalized through UTC so a time in the spring-forward gap reads as the real local time
+        return min(candidates, key=lambda candidate: candidate.astimezone(UTC)).astimezone(UTC).astimezone(tz)
     # Determine if a broadcast window is defined
     window = sched.get("broadcast_window")
     if window:
@@ -1052,8 +1052,8 @@ def next_run(sched: dict[str, Any], now: datetime, tz: tzinfo) -> datetime:
                     candidates.append(candidate)
         # Determine if a slot was found
         if candidates:
-            # Return the earliest
-            return min(candidates, key=lambda candidate: candidate.astimezone(UTC))
+            # Return the earliest, normalized through UTC (as above)
+            return min(candidates, key=lambda candidate: candidate.astimezone(UTC)).astimezone(UTC).astimezone(tz)
         # No slot was found
         raise ValueError("schedule.broadcast_window contains no future broadcast")
     # Neither times nor a window; the interval is relative to now (float() also accepts a numeric string, as

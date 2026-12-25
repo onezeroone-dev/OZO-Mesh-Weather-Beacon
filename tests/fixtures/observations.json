@@ -1,0 +1,40 @@
+{
+  "features": [
+    {
+      "properties": {
+        "timestamp": "2026-12-25T18:52:00+00:00",
+        "temperature": {"unitCode": "wmoUnit:degC", "value": -1.1},
+        "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 61.3},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": 40},
+        "barometricPressure": {"unitCode": "wmoUnit:Pa", "value": 101800}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-25T17:52:00+00:00",
+        "temperature": {"unitCode": "wmoUnit:degC", "value": -1.7},
+        "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 64},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null},
+        "barometricPressure": {"unitCode": "wmoUnit:Pa", "value": 101700}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-25T16:52:00+00:00",
+        "temperature": {"unitCode": "wmoUnit:degC", "value": -2.2},
+        "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 66},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null},
+        "barometricPressure": {"unitCode": "wmoUnit:Pa", "value": 101650}
+      }
+    },
+    {
+      "properties": {
+        "timestamp": "2026-12-25T15:52:00+00:00",
+        "temperature": {"unitCode": "wmoUnit:degC", "value": -2.8},
+        "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 70},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null},
+        "barometricPressure": {"unitCode": "wmoUnit:Pa", "value": 101600}
+      }
+    }
+  ]
+}

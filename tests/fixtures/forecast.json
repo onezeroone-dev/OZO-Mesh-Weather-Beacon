@@ -1,0 +1,36 @@
+{
+  "properties": {
+    "periods": [
+      {
+        "number": 1,
+        "name": "This Afternoon",
+        "startTime": "2026-12-25T12:00:00-07:00",
+        "endTime": "2026-12-25T18:00:00-07:00",
+        "isDaytime": true,
+        "temperature": 41,
+        "temperatureUnit": "F",
+        "shortForecast": "Mostly Sunny"
+      },
+      {
+        "number": 2,
+        "name": "Tonight",
+        "startTime": "2026-12-25T18:00:00-07:00",
+        "endTime": "2026-12-26T06:00:00-07:00",
+        "isDaytime": false,
+        "temperature": 20,
+        "temperatureUnit": "F",
+        "shortForecast": "Slight Chance Snow Showers"
+      },
+      {
+        "number": 3,
+        "name": "Saturday",
+        "startTime": "2026-12-26T06:00:00-07:00",
+        "endTime": "2026-12-26T18:00:00-07:00",
+        "isDaytime": true,
+        "temperature": 45,
+        "temperatureUnit": "F",
+        "shortForecast": "Sunny"
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "features": [
+    {
+      "properties": {
+        "timestamp": "2026-12-25T18:52:00+00:00",
+        "temperature": {"unitCode": "wmoUnit:degC", "value": null},
+        "relativeHumidity": {"unitCode": "wmoUnit:percent", "value": 50},
+        "windGust": {"unitCode": "wmoUnit:km_h-1", "value": null},
+        "barometricPressure": {"unitCode": "wmoUnit:Pa", "value": 101000}
+      }
+    }
+  ]
+}
