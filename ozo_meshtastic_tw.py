@@ -28,6 +28,7 @@ import sys
 import time
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 # Imports: third party
@@ -85,6 +86,12 @@ ABBREVIATIONS = [
         ("Isolated", "Iso"),
     )
 ]
+# Control characters in message text: line breaks and tabs become one space, the rest (C0 and DEL) are dropped
+CONTROL_SPACES = re.compile(r"[\t\n\v\f\r]+")
+CONTROL_OTHER = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
+# The longest line accepted from gpsd (its reports are a few KiB at most) and the most NWS redirects followed
+GPSD_MAX_LINE = 64 * 1024
+NWS_MAX_REDIRECTS = 5
 
 
 # CONFIGURATION
@@ -160,10 +167,18 @@ def load_config(path: str | os.PathLike[str]) -> dict[str, Any]:
     for key in ("include", "exclude"):
         if not isinstance(flt.get(key, []), list):
             raise ValueError(f"message.alert_filter.{key} must be a list of NWS event names")  # noqa: TRY004 - load_config raises ValueError for every bad setting
-    # Validate the retry policy
+    # Validate the retry policy; a missing number (null), text that is not a number, NaN and infinity are refused
     retry = cfg.get("retry", {})
-    if int(retry.get("attempts", 3)) < 1 or float(retry.get("delay_seconds", 5)) < 0:
+    try:
+        retry_ok = int(retry.get("attempts", 3)) >= 1 and 0 <= float(retry.get("delay_seconds", 5)) < math.inf
+    except (ValueError, TypeError, OverflowError):
+        retry_ok = False
+    if not retry_ok:
         raise ValueError("retry.attempts must be >= 1 and retry.delay_seconds >= 0")
+    # Warn if the API key will be withheld because the NWS address is not https
+    noaa = cfg.get("noaa", {})
+    if noaa.get("api_key") and _origin(noaa.get("api_url") or "https://api.weather.gov")[0] != "https":
+        log.warning("noaa.api_key is not sent because noaa.api_url is not an https address")
     # Validate the post-send connection hold time
     hold = cfg.get("meshtastic", {}).get("post_send_delay_seconds", 5)
     if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not math.isfinite(hold) or hold < 0:
@@ -283,7 +298,8 @@ def read_gpsd(cfg):
     The first TPV report that contains a time and at least a 2D fix.
 
     RAISES
-    RuntimeError if no such report arrives before the timeout; OSError if gpsd cannot be reached.
+    RuntimeError if no such report arrives before the timeout, or if gpsd sends a line longer than GPSD_MAX_LINE
+    bytes; OSError if gpsd cannot be reached.
     """
     # Get the connection settings and compute the deadline
     host = cfg.get("gpsd_host", "127.0.0.1")
@@ -308,14 +324,27 @@ def read_gpsd(cfg):
             # Keep any partial line in the buffer and process the complete lines
             buf += chunk
             *lines, buf = buf.split(b"\n")
+            # A partial line this long is not a gpsd report; stop rather than let the buffer grow without limit
+            if len(buf) > GPSD_MAX_LINE:
+                raise RuntimeError(f"gpsd sent a line longer than {GPSD_MAX_LINE} bytes")
             for line in lines:
-                # Skip lines that are not JSON
+                # Skip lines that are not JSON (a deeply nested array raises RecursionError, not ValueError)
                 try:
                     msg = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
-                # Determine if this is a usable TPV report
-                if msg.get("class") == "TPV" and msg.get("time") and msg.get("mode", 0) >= 2:
+                # Skip JSON that is not an object
+                if not isinstance(msg, dict):
+                    continue
+                # Determine if this is a usable TPV report: a time (text) and a fix mode (whole number) of 2D or 3D
+                mode = msg.get("mode", 0)
+                if (
+                    msg.get("class") == "TPV"
+                    and isinstance(msg.get("time"), str)
+                    and msg["time"]
+                    and isinstance(mode, int)
+                    and mode >= 2
+                ):
                     # Report has a time and a fix; return it
                     return msg
     # No usable report arrived
@@ -345,17 +374,62 @@ def required_data(msg_cfg):
     return need
 
 
-# _nws_get function
-def _nws_get(url, headers, timeout, retry=(1, 0)):
+# _origin function
+def _origin(url):
     """
     DESCRIPTION
-    Requests a JSON document from the NWS API, with retries.
+    Gets the origin of a URL: its scheme, host and port (the default port if none is given), all in lower case.
+    """
+    # Split the URL and fill in the default port; a port that is not a number counts as none
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    # Return
+    return scheme, (parts.hostname or "").lower(), port or {"https": 443, "http": 80}.get(scheme)
+
+
+# _request_headers function
+def _request_headers(url, headers, api_key):
+    """
+    DESCRIPTION
+    Gets the headers for one request; the API key is added only for an https URL on the configured NWS host.
+
+    PARAMETERS
+    url: The URL about to be requested.
+    headers: The headers sent with every request (User-Agent and Accept).
+    api_key: None, or a tuple of the configured NWS base URL and the API key.
+
+    RETURNS
+    A new dictionary of headers.
+    """
+    # Copy the common headers
+    out = dict(headers)
+    # Determine if the key may go to this URL: same scheme, host and port as the configured base URL, and https
+    if api_key and api_key[1]:
+        base = _origin(api_key[0])
+        if base[0] == "https" and _origin(url) == base:
+            # Trusted origin; send the key
+            out["X-Api-Key"] = api_key[1]
+    # Return
+    return out
+
+
+# _nws_get function
+def _nws_get(url, headers, timeout, retry=(1, 0), api_key=None):
+    """
+    DESCRIPTION
+    Requests a JSON document from the NWS API, with retries. Redirects are followed here rather than by requests,
+    so that the API key is decided again for every address and never follows a redirect to another host.
 
     PARAMETERS
     url: The URL to request.
-    headers: The HTTP headers to send.
+    headers: The HTTP headers to send with every request.
     timeout: The request timeout in seconds.
     retry: A tuple of attempts and delay in seconds.
+    api_key: None, or a tuple of the configured NWS base URL and the API key (see _request_headers).
 
     RETURNS
     The decoded JSON document.
@@ -363,9 +437,21 @@ def _nws_get(url, headers, timeout, retry=(1, 0)):
 
     # Define the request
     def fetch():
-        resp = requests.get(url, headers=headers, timeout=timeout)
-        resp.raise_for_status()
-        return resp.json()
+        target = url
+        # Iterate over the original request and up to NWS_MAX_REDIRECTS redirects
+        for _ in range(NWS_MAX_REDIRECTS + 1):
+            resp = requests.get(
+                target, headers=_request_headers(target, headers, api_key), timeout=timeout, allow_redirects=False
+            )
+            # Determine if the server redirected; requests sets is_redirect for a 3xx with a Location header
+            if not resp.is_redirect:
+                # Final answer
+                resp.raise_for_status()
+                return resp.json()
+            # Redirected; the next address may be relative to this one
+            target = urljoin(target, resp.headers["Location"])
+        # Too many redirects
+        raise requests.TooManyRedirects(f"more than {NWS_MAX_REDIRECTS} redirects from {url}")
 
     # Return
     return with_retry(fetch, "NWS request", *retry)
@@ -435,7 +521,7 @@ def _summarize_observation(features):
 
 
 # get_observation function
-def get_observation(stations_url, headers, timeout, retry=(1, 0)):
+def get_observation(stations_url, headers, timeout, retry=(1, 0), api_key=None):
     """
     DESCRIPTION
     Gets the latest observation from the nearest station that reports a temperature.
@@ -445,14 +531,16 @@ def get_observation(stations_url, headers, timeout, retry=(1, 0)):
     headers: The HTTP headers to send.
     timeout: The request timeout in seconds.
     retry: A tuple of attempts and delay in seconds.
+    api_key: None, or a tuple of the configured NWS base URL and the API key (see _request_headers).
 
     RETURNS
     The observation dictionary, or None if none of the three nearest stations reports a temperature.
     """
     # Iterate over the nearest stations
-    for station in _nws_get(stations_url, headers, timeout, retry).get("features", [])[:3]:
+    for station in _nws_get(stations_url, headers, timeout, retry, api_key).get("features", [])[:3]:
         # Get the station's recent observations
-        features = _nws_get(f"{station['id']}/observations?limit=4", headers, timeout, retry).get("features", [])
+        obs_url = f"{station['id']}/observations?limit=4"
+        features = _nws_get(obs_url, headers, timeout, retry, api_key).get("features", [])
         # Determine if the station reports a temperature
         if features and _value(features[0]["properties"], "temperature") is not None:
             # Station reports a temperature; summarize it
@@ -514,18 +602,15 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
     RETURNS
     A dictionary keyed by dataset name; the names of datasets that could not be fetched are listed under "failed".
     """
-    # Build the request headers
+    # Build the request headers; the API key, if configured, is added per request, only for the configured host
     headers = {
         "User-Agent": noaa.get("user_agent", "OZO-Meshtastic-Time-and-Weather"),
         "Accept": "application/geo+json",
     }
-    # Determine if an API key is configured
-    if noaa.get("api_key"):
-        # API key is configured; send it
-        headers["X-Api-Key"] = noaa["api_key"]
     # Get the request settings
     timeout = noaa.get("timeout_seconds", 20)
     api_url = noaa.get("api_url", "https://api.weather.gov").rstrip("/")
+    api_key = (api_url, noaa["api_key"]) if noaa.get("api_key") else None
     weather: dict[str, Any] = {"failed": []}
 
     # Define a function to record a failed dataset
@@ -537,7 +622,7 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
     if "alerts" in need:
         # Get the active alerts for the point
         try:
-            data = _nws_get(f"{api_url}/alerts/active?point={lat:.4f},{lon:.4f}", headers, timeout, retry)
+            data = _nws_get(f"{api_url}/alerts/active?point={lat:.4f},{lon:.4f}", headers, timeout, retry, api_key)
             weather["alerts"] = filter_alerts(data.get("features", []), alert_filter)
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
             fail("alerts", exc)
@@ -545,7 +630,7 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
     if need & {"hourly", "daily", "obs"}:
         # Look up the point to get the forecast and station URLs
         try:
-            point = _nws_get(f"{api_url}/points/{lat:.4f},{lon:.4f}", headers, timeout, retry)["properties"]
+            point = _nws_get(f"{api_url}/points/{lat:.4f},{lon:.4f}", headers, timeout, retry, api_key)["properties"]
         except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
             # Point lookup failed; every dependent dataset fails with it
             for key in sorted(need & {"hourly", "daily", "obs"}):
@@ -556,14 +641,14 @@ def get_weather(lat, lon, noaa, need, alert_filter=None, retry=(1, 0)):
             if key in need:
                 # Forecast is needed; get its periods
                 try:
-                    weather[key] = _nws_get(point[link], headers, timeout, retry)["properties"]["periods"]
+                    weather[key] = _nws_get(point[link], headers, timeout, retry, api_key)["properties"]["periods"]
                 except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
                     fail(key, exc)
         # Determine if the observation is needed
         if "obs" in need:
             # Observation is needed; get it from the nearest station
             try:
-                weather["obs"] = get_observation(point["observationStations"], headers, timeout, retry)
+                weather["obs"] = get_observation(point["observationStations"], headers, timeout, retry, api_key)
             except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest carries on
                 fail("obs", exc)
     # Return
@@ -922,7 +1007,42 @@ def _alert_text(weather, compact):
     if not events:
         return None
     # Return
-    return ("ALERT: " if compact else "Weather alert: ") + ", ".join(events)
+    return _clean_text(("ALERT: " if compact else "Weather alert: ") + ", ".join(events))
+
+
+# _clean_text function
+def _clean_text(text):
+    """
+    DESCRIPTION
+    Removes control characters from message text: line breaks and tabs become one space, and other C0 control
+    characters and DEL are dropped. Text without control characters is returned unchanged.
+    """
+    # Return
+    return CONTROL_OTHER.sub("", CONTROL_SPACES.sub(" ", text))
+
+
+# _render_field function
+def _render_field(name, ctx):
+    """
+    DESCRIPTION
+    Renders one message field. A renderer that fails (for example, on an NWS forecast with a missing key) is logged
+    and the field is omitted, so the rest of the message and the alert message still go out.
+
+    PARAMETERS
+    name: The field name (a key of FIELD_RENDERERS).
+    ctx: The context dictionary for the renderers.
+
+    RETURNS
+    The field text without control characters, or None to omit the field.
+    """
+    try:
+        text = FIELD_RENDERERS[name](ctx)
+    except Exception as exc:  # noqa: BLE001 - deliberate: logged, and the rest of the message carries on
+        # Log the field and the error type and text (NWS data only; the configuration is not in the context)
+        log.warning("message field %s omitted: %s: %s", name, type(exc).__name__, exc)
+        return None
+    # Return
+    return _clean_text(text) if text else None
 
 
 # build_alert_message function
@@ -978,8 +1098,8 @@ def build_message(now, tz, weather, msg_cfg, max_bytes=200, lat=None, lon=None, 
         "time_source": time_source,
         "max_obs_age": msg_cfg.get("max_observation_age_minutes", 120),
     }
-    # Render the fields, dropping those with nothing to say
-    parts = [text for text in (FIELD_RENDERERS[f](ctx) for f in fields) if text]
+    # Render the fields, dropping those with nothing to say and those that failed
+    parts = [text for text in (_render_field(f, ctx) for f in fields) if text]
     # Determine if alerts are shown inline
     if msg_cfg.get("alerts", "separate") == "inline":
         # Inline; place the alert after the first field

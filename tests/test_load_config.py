@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import EXAMPLE_CONFIG
 
 import ozo_meshtastic_tw as app
+from conftest import EXAMPLE_CONFIG
 
 
 def write(tmp_path: Path, cfg: dict[str, Any]) -> Path:
@@ -161,6 +161,15 @@ BAD_SETTINGS: list[tuple[str, dict[str, Any], str]] = [
         r"^retry\.attempts must be >= 1 and retry\.delay_seconds >= 0$",
     ),
     ("retry delay negative", {"retry": {"delay_seconds": -1}}, r"^retry\.attempts must be >= 1"),
+    ("retry attempts null", {"retry": {"attempts": None}}, r"^retry\.attempts must be >= 1"),
+    ("retry attempts not a number", {"retry": {"attempts": "three"}}, r"^retry\.attempts must be >= 1"),
+    ("retry attempts NaN", {"retry": {"attempts": float("nan")}}, r"^retry\.attempts must be >= 1"),
+    ("retry attempts infinite", {"retry": {"attempts": float("inf")}}, r"^retry\.attempts must be >= 1"),
+    ("retry delay null", {"retry": {"delay_seconds": None}}, r"^retry\.attempts must be >= 1"),
+    ("retry delay NaN", {"retry": {"delay_seconds": float("nan")}}, r"^retry\.attempts must be >= 1"),
+    ("retry delay infinite", {"retry": {"delay_seconds": float("inf")}}, r"^retry\.attempts must be >= 1"),
+    ("retry delay -infinite", {"retry": {"delay_seconds": float("-inf")}}, r"^retry\.attempts must be >= 1"),
+    ("retry delay not a number", {"retry": {"delay_seconds": "soon"}}, r"^retry\.attempts must be >= 1"),
     (
         "post-send delay negative",
         {"meshtastic": {"post_send_delay_seconds": -0.1}},
@@ -190,6 +199,7 @@ def test_times_take_precedence_so_window_and_interval_are_not_checked(tmp_path: 
         {"message": {"fields": []}},
         {"message": {"alert_filter": {"min_severity": "Extreme", "include": ["Tornado Warning"], "exclude": []}}},
         {"retry": {"attempts": 1, "delay_seconds": 0}},
+        {"retry": {"attempts": "2", "delay_seconds": "1.5"}},  # numeric text has always been accepted
         {"meshtastic": {"post_send_delay_seconds": 0}},
         {"schedule": {"interval_minutes": 15, "broadcast_window": {"start": "22:00", "end": "02:00"}}},
     ],

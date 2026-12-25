@@ -163,3 +163,41 @@ def test_connection_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ozo_meshtastic_tw.socket.create_connection", refuse)
     with pytest.raises(ConnectionRefusedError):
         app.read_gpsd({})
+
+
+def test_a_line_longer_than_the_cap_stops_reading(gpsd: dict[str, Any]) -> None:
+    # 17 chunks of 4 KiB without a newline pass the 64 KiB cap; the reader must not wait for (or buffer) more
+    gpsd["chunks"] = [b"x" * 4096] * 17 + [b"\n", report(**TPV_FIX)]
+    with pytest.raises(RuntimeError, match=r"^gpsd sent a line longer than 65536 bytes$"):
+        app.read_gpsd({})
+    assert gpsd["sock"].chunks == [b"\n", report(**TPV_FIX)]
+
+
+def test_a_long_line_under_the_cap_is_still_read(gpsd: dict[str, Any]) -> None:
+    padded = json.dumps(TPV_FIX | {"pad": "p" * 60_000}).encode() + b"\n"
+    gpsd["chunks"] = [padded[i : i + 4096] for i in range(0, len(padded), 4096)]
+    assert app.read_gpsd({})["pad"] == "p" * 60_000
+
+
+@pytest.mark.parametrize("line", [b"[]\n", b"[1, 2]\n", b"3\n", b'"TPV"\n', b"null\n", b"true\n"])
+def test_skips_json_that_is_not_an_object(gpsd: dict[str, Any], line: bytes) -> None:
+    gpsd["chunks"] = [line, report(**TPV_FIX)]
+    assert app.read_gpsd({}) == TPV_FIX
+
+
+@pytest.mark.parametrize("mode", ["3", None, [3], {"value": 3}, 2.5])
+def test_skips_a_tpv_whose_mode_is_not_a_whole_number(gpsd: dict[str, Any], mode: Any) -> None:
+    gpsd["chunks"] = [report(**(TPV_FIX | {"mode": mode})), report(**TPV_FIX)]
+    assert app.read_gpsd({}) == TPV_FIX
+
+
+@pytest.mark.parametrize("bad_time", [12345, ["2026-12-25T19:00:00Z"], True])
+def test_skips_a_tpv_whose_time_is_not_text(gpsd: dict[str, Any], bad_time: Any) -> None:
+    gpsd["chunks"] = [report(**(TPV_FIX | {"time": bad_time})), report(**TPV_FIX)]
+    assert app.read_gpsd({}) == TPV_FIX
+
+
+def test_skips_deeply_nested_json(gpsd: dict[str, Any]) -> None:
+    # json raises RecursionError, not ValueError, on deep nesting
+    gpsd["chunks"] = [b"[" * 30_000 + b"\n", report(**TPV_FIX)]
+    assert app.read_gpsd({}) == TPV_FIX

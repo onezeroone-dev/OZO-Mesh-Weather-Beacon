@@ -41,6 +41,13 @@ def make_response(url: str, status: int = 200, payload: Any = None) -> requests.
     return resp
 
 
+def make_redirect(url: str, location: str, status: int = 301) -> requests.Response:
+    """Builds a redirect response from url to location (absolute or relative), as requests returns it unfollowed."""
+    resp = make_response(url, status)
+    resp.headers["Location"] = location
+    return resp
+
+
 # Every URL get_weather requests for the example point, mapped to the fixture that answers it
 DEFAULT_ROUTES: dict[str, str] = {
     f"{NWS}/alerts/active?point={POINT}": "alerts.json",
@@ -56,18 +63,25 @@ DEFAULT_ROUTES: dict[str, str] = {
 class NwsRouter:
     """
     Stands in for requests.get. Answers each URL from DEFAULT_ROUTES, or from an override: an HTTP status code
-    (int), an exception instance to raise, or a payload (dict). Records every call.
+    (int), an exception instance to raise, a payload (dict) or a ready-made response (see make_redirect). Records
+    every call, and the allow_redirects argument of each call separately.
     """
 
     def __init__(self) -> None:
         self.overrides: dict[str, Any] = {}
         self.calls: list[tuple[str, dict[str, str], Any]] = []
+        self.allow_redirects: list[bool] = []
 
-    def __call__(self, url: str, headers: dict[str, str] | None = None, timeout: Any = None) -> requests.Response:
+    def __call__(
+        self, url: str, headers: dict[str, str] | None = None, timeout: Any = None, allow_redirects: bool = True
+    ) -> requests.Response:
         self.calls.append((url, dict(headers or {}), timeout))
+        self.allow_redirects.append(allow_redirects)
         override = self.overrides.get(url)
         if isinstance(override, BaseException):
             raise override
+        if isinstance(override, requests.Response):
+            return override
         if isinstance(override, int):
             return make_response(url, override)
         if isinstance(override, dict):

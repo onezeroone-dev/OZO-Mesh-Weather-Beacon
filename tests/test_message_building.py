@@ -13,9 +13,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import load_fixture
 
 import ozo_meshtastic_tw as app
+from conftest import load_fixture
 
 DENVER = ZoneInfo("America/Denver")
 NOW = datetime(2026, 12, 25, 19, 0, tzinfo=UTC)  # 12:00 MST, Christmas Day
@@ -375,3 +375,46 @@ def test_one_dataset_present_is_not_weather_unavailable() -> None:
 
 def test_no_weather_fields_never_says_unavailable() -> None:
     assert app.build_message(NOW, DENVER, {}, {"fields": ["time", "moon"]}) == "2026-12-25 12:00 MST | moon Full 97%"
+
+
+# A renderer that fails on malformed NWS data omits only its own field
+def test_a_period_missing_a_key_omits_only_that_field(caplog: pytest.LogCaptureFixture) -> None:
+    hourly = [{k: v for k, v in p.items() if k != "windDirection"} for p in weather()["hourly"]]
+    msg_cfg = {"fields": ["time", "conditions", "precip", "high_low"]}
+    text = app.build_message(NOW, DENVER, weather(hourly=hourly), msg_cfg)
+    assert text == "2026-12-25 12:00 MST | PoP 20% | H41/L20"
+    assert [r.getMessage() for r in caplog.records] == ["message field conditions omitted: KeyError: 'windDirection'"]
+
+
+def test_every_failing_renderer_is_skipped_and_logged(caplog: pytest.LogCaptureFixture) -> None:
+    # Wrong types everywhere: each data-driven field fails on its own; time and moon still render
+    broken = {"hourly": [{"shortForecast": None}], "daily": [{"isDaytime": True}, {}], "obs": {"temp_c": "cold"}}
+    text = app.build_message(
+        NOW, DENVER, broken, {"fields": ["time", "conditions", "high_low", "outlook", "observation", "moon"]}
+    )
+    assert text == "2026-12-25 12:00 MST | moon Full 97%"
+    assert sorted(r.getMessage().split(":")[0] for r in caplog.records) == [
+        "message field conditions omitted",
+        "message field high_low omitted",
+        "message field observation omitted",
+        "message field outlook omitted",
+    ]
+
+
+# Control characters from NWS text never reach the mesh
+def test_control_characters_in_nws_text_are_removed() -> None:
+    hourly = [p | {"shortForecast": "Partly\r\nCloudy\tthen\x00 Snow\x1b[31m\x7f"} for p in weather()["hourly"]]
+    text = app.build_message(NOW, DENVER, weather(hourly=hourly), {"fields": ["conditions"], "compact": False})
+    assert text == "Partly Cloudy then Snow[31m, 34F, wind 10 mph NW"
+
+
+def test_control_characters_in_alert_names_are_removed() -> None:
+    w = weather(alerts=["Winter\nStorm Warning", "Wind\x07 Advisory"])
+    assert app.build_alert_message(w, True) == "ALERT: Winter Storm Warning, Wind Advisory"
+    inline = app.build_message(NOW, DENVER, w, {"fields": ["time"], "alerts": "inline"})
+    assert inline == "2026-12-25 12:00 MST | ALERT: Winter Storm Warning, Wind Advisory"
+
+
+def test_clean_text_leaves_ordinary_text_alone() -> None:
+    text = "Pt Cldy 34F wind NW 10mph | PoP 20% | sun 07:19-16:40 | é € 😀"
+    assert app._clean_text(text) == text

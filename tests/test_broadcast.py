@@ -18,9 +18,9 @@ from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
-from conftest import NWS, NwsRouter
 
 import ozo_meshtastic_tw as app
+from conftest import GRID, NWS, NwsRouter, load_fixture
 
 DENVER = ZoneInfo("America/Denver")
 FIX = {"class": "TPV", "mode": 3, "time": "2026-12-25T19:00:00.000Z", "lat": 40.0, "lon": -105.25}
@@ -302,3 +302,17 @@ def test_summary_shows_empty_values_as_dashes(caplog: pytest.LogCaptureFixture) 
     caplog.set_level(logging.INFO)
     app.summary("ok", a=None, b="", c=[], d=0, e="x")
     assert summaries(caplog) == ["broadcast summary: status=ok a=- b=- c=- d=0 e=x"]
+
+
+def test_a_malformed_forecast_period_still_sends_the_time_and_the_alert(nws: NwsRouter) -> None:
+    # One missing key in the NWS hourly forecast must not stop the broadcast or the separate alert message
+    hourly = load_fixture("forecast_hourly.json")
+    for period in hourly["properties"]["periods"]:
+        del period["windDirection"]
+    nws.overrides[f"{GRID}/forecast/hourly"] = hourly
+    with patch.object(app, "read_gpsd", return_value=FIX):
+        result = app.build_messages(base_cfg(), DENVER)
+    assert result["texts"] == [
+        "2026-12-25 12:00 MST | GPS time",
+        "ALERT: Winter Storm Warning, Wind Advisory, Special Weather Statement",
+    ]

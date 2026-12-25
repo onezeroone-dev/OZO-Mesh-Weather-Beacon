@@ -12,9 +12,13 @@ target-version = "py313"
 extend-exclude = ["Include", "Lib", "Scripts"]
 
 [tool.ruff.lint]
-# Ruff's default rule set plus pycodestyle errors and warnings. Broad excepts that are deliberate (one failed
-# dataset or broadcast mustn't stop the service) carry a "noqa: BLE001" on the line.
-extend-select = ["E", "W"]
+# Ruff's default rule set plus pycodestyle errors and warnings and import sorting (I). Broad excepts that are
+# deliberate (one failed dataset or broadcast mustn't stop the service) carry a "noqa: BLE001" on the line.
+extend-select = ["E", "W", "I"]
+
+[tool.ruff.lint.isort]
+# The test helpers and the two scripts are this project's own modules, not third-party packages
+known-first-party = ["conftest", "ozo_meshtastic_tw", "check_radios"]
 
 [tool.ruff.lint.per-file-ignores]
 # unittest-style assertions are kept in the original tests so they also run under python -m unittest

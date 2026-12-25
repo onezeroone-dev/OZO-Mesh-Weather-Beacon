@@ -15,9 +15,9 @@ from unittest.mock import Mock
 
 import pytest
 import requests
-from conftest import GRID, LAT, LON, NWS, POINT, NwsRouter, load_fixture, make_response
 
 import ozo_meshtastic_tw as app
+from conftest import GRID, LAT, LON, NWS, POINT, NwsRouter, load_fixture, make_response
 
 NOAA: dict[str, Any] = {"api_url": NWS + "/", "user_agent": "ozotest-zz-agent", "timeout_seconds": 7}
 ALL = {"alerts", "hourly", "daily", "obs"}
@@ -233,7 +233,9 @@ def test_get_weather_retries_a_server_error_then_succeeds(
     first_failures = iter([502])
 
     # The forecast fails once with a 502, then the router answers normally
-    def flaky(u: str, headers: dict[str, str] | None = None, timeout: Any = None) -> requests.Response:
+    def flaky(
+        u: str, headers: dict[str, str] | None = None, timeout: Any = None, allow_redirects: bool = True
+    ) -> requests.Response:
         status = next(first_failures, None) if u == url else None
         return router(u, headers, timeout) if status is None else make_response(u, status)
 
