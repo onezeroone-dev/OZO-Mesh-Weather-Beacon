@@ -129,3 +129,35 @@ supersedes the old one, and note that in the old entry.
   (timedelta arithmetic resets `fold`); the fix makes it explicit.
 - **Revisit if:** the bench check shows armhf wheels for every dependency
   (then reconsider `--only-binary`).
+
+## D9: Threat model agreed (2026-12-26)
+
+- **Decision (the human, each as the security reviewer recommended):**
+  [THREAT-MODEL.md](THREAT-MODEL.md) is agreed. It inherits from no
+  shared model.
+  1. Tier **Published**.
+  2. The mesh's other users are in scope narrowly: nothing may make the
+     beacon send more often or send other text, and it never acts on what
+     it receives.
+  3. Whatever answers at `noaa.api_url` is in scope; the real weather
+     service being wrong is not.
+  4. Other accounts on the host that aren't administrators are in scope
+     narrowly (a path they control by default, no race to win).
+  5. Stopping or delaying the beacon is out of scope, until someone
+     relies on it for warnings.
+  6. The reopening conditions for accepted risks 1 and 3 are agreed;
+     `--only-binary` stays deferred (not accepted) until the bench check.
+  7. Two new accepted risks: port 4403 is handled by advice only (what is
+     left of M-2), and the service account controls the whole radio and,
+     through `dialout`, every serial device.
+- **Why:** Exposed would make every Medium a fix by default on a service
+  that listens on nothing. Each narrowed scope matches a control that
+  already exists; neither new accepted risk has a fix that doesn't add
+  code or depend on other people's software.
+- **Lost from the review of 2026-12-25:** it left no report. Findings I-3
+  and I-5 appear nowhere in this repo's record or its history, so what
+  they were is unknown. No verification round is on record for that
+  review's fixes; the next review starts at `833fe17` for that reason.
+- **Revisit if:** a reopening condition in the threat model is met, or
+  the attack surface changes (a new entry point, privilege, listener,
+  dependency or secret).
