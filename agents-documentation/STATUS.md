@@ -1,6 +1,21 @@
 # Status: resume here
 
-Last handoff: 2026-12-25 (evening)
+Last handoff: 2026-12-26
+
+## 2026-12-26: threat model agreed, trademark lines done
+
+- [THREAT-MODEL.md](THREAT-MODEL.md) is agreed (D9): tier Published,
+  inherits from none, five rows of accepted and deferred risks.
+- Lawra's trademark review is applied to the README: the owner lines, the
+  non-affiliation sentence in the opening paragraph, the registered sign
+  after "Meshtastic" (twice), no possessive, and the Copilot credit without
+  "SDK". Not yet read by Commela. **Left for the release:** replace "Later
+  work was developed with" by "The changes in version X and later were
+  developed with". Next step 2 below (trademark lines) is therefore done.
+- **Next, before the bench check:** the pre-release security review
+  (round one, full). It starts at `833fe17`, because the fixes of
+  2026-12-25 were never verified, and includes I-6 (`README.md:199`
+  against SECURITY.md).
 
 The **standardize plan is done** (Parts A to F, 2026-12-25), and the
 product is **renamed to OZO Mesh Weather Beacon** (rename plan steps 1 to 3;

@@ -2,6 +2,17 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-26 (threat model, trademark lines)
+
+- Agents: the consultant, PaulBlart, Lawra.
+- PaulBlart drafted the threat model with the code open; the human agreed
+  his seven decisions (D9), and it is now THREAT-MODEL.md. No findings
+  round: the pre-release review is still to come.
+- Lawra verified the trademark owners (Seeed unconfirmed); the human chose
+  the registered sign for Meshtastic, no courtesy email, and confirmed
+  version 1.0.0 used the ordinary Copilot extension, not the SDK. Her
+  README edits were applied by the consultant; the release sentence waits.
+
 ## 2026-12-25 (evening: open questions, rename, Part F)
 
 - Agents: consultant, Snakey (four jobs), Linny (three), Contesta, Commela
