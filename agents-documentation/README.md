@@ -51,3 +51,7 @@ stays internal: the root README's Acknowledgements credit only Claude
 - PaulBlart (2026-12-25): security review (Part E)
 - Contesta (2026-12-25): suite audit
 - Commela (2026-12-25): README, SECURITY.md and comment review (Part F)
+- PaulBlart (2026-12-26): threat model; pre-release security review, two rounds
+- Snakey (2026-12-26): the API key fix (F-1) and the clock-dependent tests
+- Commela (2026-12-26): read of the trademark edits; the `--dry-run` passage
+- Contesta (2026-12-26): suite run and audit of the F-1 and clock tests

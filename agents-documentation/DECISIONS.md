@@ -161,3 +161,32 @@ supersedes the old one, and note that in the old entry.
 - **Revisit if:** a reopening condition in the threat model is met, or
   the attack surface changes (a new entry point, privilege, listener,
   dependency or secret).
+
+## D10: F-1 fixed: the API key rule judges a URL twice (2026-12-26)
+
+- **Decision (the human agreed to the fix; Snakey chose the form):** the
+  NOAA API key is sent only when the old rule passes (`_origin` on the
+  URL as written) **and** the origin of the URL as requests prepares it
+  (`_sent_origin`, from `requests.Request("GET", url).prepare().url`)
+  equals the prepared `api_url`'s origin. Errors from `prepare()` mean no
+  key.
+- **Finding (PaulBlart F-1, Low, pre-release review 2026-12-26):**
+  `urlsplit` and requests disagree on `https://other\@configured-host/x`,
+  so the key went to `other`. Snakey found a second shape with no `@`:
+  `https://configured-host:8443\x` (same host, another port).
+- **Alternatives:** judge only the prepared URL (could grant the key
+  where the old rule refused, such as `https://host\x`); refuse any
+  backslash (a blacklist of one symptom). A Low is "no change" by
+  default; it was fixed because `README.md:123` and `:358` promise the
+  key never leaves the configured host.
+- **Why this form:** it can only withhold more than the old rule, never
+  grant more; operators with no key get no new code path. Verified by
+  PaulBlart's round two (loopback TLS; a sweep of 3,724,998 pairs: key to
+  another origin 54,691 before, 0 after; none lost) and Contesta.
+- **Left as it is:** `_origin` still reads an unparseable port as the
+  default port; harmless now that both readings must agree (PaulBlart).
+- **I-6, same review:** the README now gives the `sudo -u ozo-meshtastic
+  ... --dry-run` line and says to type it at a terminal; no code change.
+- **Revisit if:** a requests or urllib3 upgrade makes the premise tests
+  in `tests/test_nws_api_key.py` fail (they check where requests really
+  connects).

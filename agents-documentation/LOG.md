@@ -2,6 +2,22 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-26 (second session: pre-release security review)
+
+- Agents: the consultant, PaulBlart (two rounds), Snakey, Commela, Contesta.
+- PaulBlart, round one from `833fe17`: OK to release after the bench
+  check; one Low (F-1, the API key and a backslash URL), I-6 answered,
+  seven informational notes. He also found the suite red: a test read the
+  real clock against a fixture that ended 2026-12-25.
+- Snakey fixed that test and a second one that hung on an earlier date,
+  and fixed F-1 (D10); Commela rewrote the README's `--dry-run` passage
+  and tidied his comments. Round two: F-1 closed, no new finding.
+- Contesta: green and sound (541 + 26 skipped Windows, 567 WSL). 31
+  mutants (F01-F17 the fix, C01-C14 the clock tests) plus K01-K02 on the
+  test helper: 26 killed; F05, F06, F16 equivalent; C13, C14 survive (gap
+  G1, `dry_run`). IDs in her report,
+  `claude/reviews/2026-12-26-contesta-ozo-mesh-weather-beacon-f1.md`.
+
 ## 2026-12-26 (threat model, trademark lines)
 
 - Agents: the consultant, PaulBlart, Lawra.

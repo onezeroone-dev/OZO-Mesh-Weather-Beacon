@@ -196,7 +196,13 @@ sudo systemctl stop ozo-meshtastic-tw
 sudo -u ozo-meshtastic /opt/ozo-meshtastic-tw/venv/bin/python /opt/ozo-meshtastic-tw/ozo_meshtastic_tw.py --config /etc/ozo-meshtastic-tw/config.json --check
 ```
 
-`--dry-run` needs an interactive terminal and may not work under `sudo -u`; if it refuses, run it with `sudo` instead (`sudo /opt/ozo-meshtastic-tw/venv/bin/python /opt/ozo-meshtastic-tw/ozo_meshtastic_tw.py --config /etc/ozo-meshtastic-tw/config.json --dry-run`).
+`--dry-run` takes the same form, also as the service user:
+
+```sh
+sudo -u ozo-meshtastic /opt/ozo-meshtastic-tw/venv/bin/python /opt/ozo-meshtastic-tw/ozo_meshtastic_tw.py --config /etc/ozo-meshtastic-tw/config.json --dry-run
+```
+
+Type it at a terminal. `--dry-run` refuses to run, with `--dry-run runs only from an interactive terminal`, when its input or output is piped or redirected or there is no terminal (for example from a script, or over `ssh` without `-t`). Running it as `root` does not get around that, so there is no reason to.
 
 Edit `/etc/ozo-meshtastic-tw/config.json` (for example with `sudo nano`), especially the location, time zone and NOAA contact, then run `sudo systemctl start ozo-meshtastic-tw`. The installer enables the unit at boot but does not start it. Check the service status and journal after starting it; the installer's check runs as the same user but does not reproduce the unit's group settings.
 

@@ -4,7 +4,7 @@ How this file is used: `~/Git/Orchestrator/claude/knowledge/security-reviews.md`
 Risks accepted for every software project:
 `~/Git/Orchestrator/claude/knowledge/accepted-risks.md`.
 
-Agreed with the human: 2026-12-26. Last security review: 2026-12-25 (round 1).
+Agreed with the human: 2026-12-26. Last security review: 2026-12-26 (rounds 1 and 2, pre-release).
 
 **Inherits from:** none (OZO Electronics has no shared model, by the human's decision of 2026-12-26: its members share no attacker)
 
@@ -158,18 +158,53 @@ agreed on 2026-12-26.
 
 ## Noted, no change
 
-- **Informational, open (I-6):** the README's "Install as a service" says
-  to run `--dry-run` with plain `sudo`, as root, if it refuses under
-  `sudo -u`; SECURITY.md says never to run the program as root.
-  Precondition: none, and no attacker: an operator following the README
-  runs the weather and gpsd parsing as root, outside the sandbox, by hand.
-  Why it refuses under `sudo -u` was not reproduced. Review of 2026-12-25.
+- **Informational (N-1), review of 2026-12-26:** a lone UTF-16 surrogate
+  in any text of the weather answer (JSON allows `"\ud800"`) makes the
+  whole cycle fail with `UnicodeEncodeError`, time field and alert
+  included, every cycle while it lasts. Precondition: control of the
+  answer at `api_url`. Out of scope as an attack (silencing the beacon);
+  it breaks the "a failed lookup leaves out only its own fields" safety
+  mechanism. One more range in `CONTROL_OTHER` would end it.
+- **Informational (N-2):** `_clean_text` keeps invisible characters that
+  aren't controls: zero-width space and joiners, U+2060, U+FEFF, soft
+  hyphen, U+180E, U+FFF9 to U+FFFB and the tag characters U+E0000 to
+  U+E007F. Precondition: control of the answer. They cost bytes and can
+  hide text from a human reader; they can't reorder or break a line.
+- **Informational (N-3):** links and redirects in the answer are
+  followed to any http or https host, including the host itself and the
+  operator's network, and from https down to http. Precondition: control
+  of the answer. Gain: requests without a body to an address of the
+  attacker's choice, seen only as a failed lookup unless the reply is
+  JSON in the forecast's shape. No change: limiting links to the
+  configured host would break the beacon the day NWS moves a link.
+- **Informational (N-4):** `--only-binary` (row 2) would stop build code
+  only; installed packages still run code as root at `install.sh:57` and
+  on each re-run. On 32-bit Raspberry Pi OS, piwheels.org may be a second
+  package source (to confirm at the bench check).
+- **Informational (N-5):** `install -d` at `install.sh:48` sets
+  `/etc/ozo-meshtastic-tw` and `/opt/ozo-meshtastic-tw` back to 0755 on
+  every run, so a folder mode the operator tightened is undone. The
+  config file itself keeps 0640. No attacker.
+- **Informational (N-6):** a config whose group is `dialout` is left
+  alone (`install.sh:75`), so every `dialout` member can read the
+  coordinates, the email address and any key. Only an operator's own
+  `chgrp` produces that state. Out of scope (against the documentation).
+- **Informational (N-7):** the installer's radio check (`install.sh:88`)
+  runs the Meshtastic library as the service account outside the unit's
+  sandbox, once per run. Precondition: a dependency already taken over,
+  which by then has run as root (N-4).
+- **Informational, round two:** with requests 2.34.2 a redirect to
+  `https://<host>:<port>\x` makes `requests.get` raise `ValueError`; the
+  lookup fails and nothing is sent. Same before and after the F-1 fix.
 - **Informational, a gap in verification:** the sandboxed unit has never
   run with a real serial radio; its system-call filter was tried on a test
-  machine without one. No precondition. Review of 2026-12-25; the bench
-  check before the next release closes it.
+  machine without one. No precondition. Reviews of 2026-12-25 and
+  2026-12-26; the bench check before the next release closes it.
 - **Not on record (I-3, I-5):** the review of 2026-12-25 left no report,
   and nothing kept says what these two were or what became of them (D9).
 - Fixed, for reference: M-1, M-2 (by documentation; what is left of it is
   row 4), L-1 to L-4, I-1, I-2, I-4, I-7 to I-10 (commits `c874047`,
-  `4640306`, `91c3687`, `2941e2c`, `0a8a8f4`; D8).
+  `4640306`, `91c3687`, `2941e2c`, `0a8a8f4`; D8). From the review of
+  2026-12-26: F-1 (Low: a backslash in a link or redirect sent the API
+  key to another host; D10) and I-6 (the README's `--dry-run` advice;
+  `--dry-run` refuses whenever it isn't at a terminal, as root too).

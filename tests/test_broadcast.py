@@ -10,7 +10,6 @@
 
 import json
 import logging
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -77,13 +76,26 @@ def test_gps_failure_without_fixed_location_propagates() -> None:
 def test_gps_failure_with_fixed_location_falls_back_to_the_clock(
     nws: NwsRouter, caplog: pytest.LogCaptureFixture
 ) -> None:
+    # The system clock is fixed inside the hourly fixture's current period (12:00 to 13:00 -07:00), half an hour
+    # from the GPS time the other tests use, so the test never depends on the day it runs
+    fake_datetime = Mock(wraps=datetime)
+    fake_datetime.now.side_effect = lambda tz=None: datetime(2026, 12, 25, 19, 30, tzinfo=tz)
     with (
         patch.object(app, "read_gpsd", side_effect=ConnectionRefusedError(111, "Connection refused")),
         patch.object(app.time, "sleep"),
+        patch.object(app, "datetime", fake_datetime),
     ):
         result = app.build_messages(base_cfg(), DENVER)
-    assert result["time_source"] == "SYSTEM CLOCK-NOT GPS"
-    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d M[SD]T \| SYSTEM CLOCK-NOT GPS \| .+", result["texts"][0])
+    # The clock was read once, in UTC
+    fake_datetime.now.assert_called_once_with(UTC)
+    assert result == {
+        "texts": [
+            "2026-12-25 12:30 MST | SYSTEM CLOCK-NOT GPS | Pt Cldy 34F wind NW 10mph",
+            "ALERT: Winter Storm Warning, Wind Advisory, Special Weather Statement",
+        ],
+        "time_source": "SYSTEM CLOCK-NOT GPS",
+        "failed": [],
+    }
     assert "GPS unavailable ([Errno 111] Connection refused); using SYSTEM CLOCK" in caplog.text
 
 

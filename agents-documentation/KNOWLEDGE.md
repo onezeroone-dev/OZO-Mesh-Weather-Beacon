@@ -10,9 +10,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   `.venv\Scripts\python -m pip install -r requirements-dev.txt` (dev tools
   pinned there; deployed deps in `requirements.txt` stay unpinned, D5).
   Lint and types: `ruff check .`, `ruff format --check .`, `mypy` (settings
-  in `pyproject.toml`). **Verified** 2026-12-25 (78b185e): Windows 3.14 513 passed,
-  26 skipped (Linux-only installer tests); WSL Debian 3.13.5 539 passed,
-  as a normal user.
+  in `pyproject.toml`). **Verified** 2026-12-26 (Contesta, with the F-1 fix): Windows 3.14 541
+  passed, 26 skipped (25 Linux-only installer tests, 1 ShellCheck); WSL
+  Debian 3.13.5 567 passed, as a normal user.
   The old `python -m unittest discover -s tests` still runs the
   unittest-style tests only. No Python 3.13 on this Windows machine; use WSL
   Debian or the lab VM for 3.13, on a separate copy (the `/mnt/c` checkout
@@ -75,6 +75,26 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Pitfalls and fixes
 
+- **The API key rule judges a URL twice** (D10, 2026-12-26): `_origin` on
+  the text and `_sent_origin` on requests' prepared URL, and both must
+  match `api_url`. requests picks the connection host with `urlparse` of
+  the prepared URL (`adapters.py`, 2.34.2). The tests in
+  `tests/test_nws_api_key.py` check that premise against the installed
+  requests through `urllib3.PoolManager.connection_from_host`, so a
+  future requests or urllib3 that reads a backslash differently fails
+  them loudly. **Verified** (PaulBlart, Contesta). General form:
+  `~/Git/Orchestrator/claude/knowledge/python-pitfalls.md`, "URLs".
+- **Tests fix the program's clock:** `patch.object(app, "datetime",
+  Mock(wraps=datetime))`. A dated fixture read against the real clock
+  expired on 2026-12-25 and turned the suite red; a test that patched
+  `sleep` and waited for a dated target hung on an earlier date. Contesta
+  found no other test that can fail or hang by date (**Verified**
+  2026-12-26, clock fed 1970 to 2100); the installer tests weren't run
+  under a shifted system clock.
+- **`--dry-run` refuses whenever stdin or stdout isn't a terminal**
+  (piped, redirected, `ssh` without `-t`), as root too; it does not
+  refuse under `sudo -u` at a terminal (**Verified**, PaulBlart
+  2026-12-26, WSL with `nobody`; the real account at the bench is owed).
 - `schedule.times` entries are validated at start (fixed 2026-12-25, M-1):
   each must parse as `next_run` always parsed it (`int()` either side of one
   colon, 0-23 and 0-59), so `"7:00"` and `" 07:00 "` still load. A bad entry

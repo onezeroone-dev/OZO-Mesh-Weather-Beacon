@@ -128,7 +128,12 @@ def test_service_loop_logs_a_failed_summary_and_carries_on(config_file: Path, ca
     caplog.set_level(logging.INFO)
     past = datetime(2026, 1, 1, tzinfo=UTC)  # already due, so the loop doesn't sleep
     following = datetime(2026, 1, 1, 1, tzinfo=UTC)
+    # The clock is fixed half a minute after the first target; with the real clock, a machine whose date is before
+    # 2026 would wait in the loop for ever, because sleep is patched
+    fake_datetime = Mock(wraps=datetime)
+    fake_datetime.now.side_effect = lambda tz=None: datetime(2026, 1, 1, 0, 0, 30, tzinfo=tz)
     with (
+        patch.object(app, "datetime", fake_datetime),
         patch.object(app, "next_run", side_effect=[past, following, StopLoop()]) as next_run,
         patch.object(app, "broadcast_once", side_effect=RuntimeError("ozotest-zz-radio")) as broadcast,
         patch.object(app.time, "sleep") as sleep,

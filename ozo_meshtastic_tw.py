@@ -451,11 +451,40 @@ def _origin(url):
     return scheme, (parts.hostname or "").lower(), port or {"https": 443, "http": 80}.get(scheme)
 
 
+# _sent_origin function
+def _sent_origin(url):
+    """
+    DESCRIPTION
+    Gets the origin requests would connect to for a URL. requests rewrites a URL before sending it and can read it
+    differently from _origin: in "https://other\\@host/" it connects to "other", where _origin reads "host".
+
+    PARAMETERS
+    url: The URL as it would be passed to requests.get.
+
+    RETURNS
+    The origin (see _origin) of the URL as requests would send it, or None if requests would refuse the URL.
+    """
+    # Try to get the URL as requests would send it
+    try:
+        prepared = requests.Request("GET", url).prepare().url
+    except (requests.RequestException, ValueError):
+        # Failure; requests would refuse this URL, so it has no origin
+        return None
+    # Determine if the prepared URL is not http or https; requests writes those two schemes in lower case
+    if not (prepared or "").startswith(("https://", "http://")):
+        # Not http or https; requests has no adapter for it and would refuse it, so it has no origin
+        return None
+    # Return
+    return _origin(prepared)
+
+
 # _request_headers function
 def _request_headers(url, headers, api_key):
     """
     DESCRIPTION
-    Gets the headers for one request; the API key is added only for an https URL on the configured NWS host.
+    Gets the headers for one request; the API key is added only for an https URL with the host and port of the
+    configured NWS base URL. The URL is judged twice, as written and as requests would send it, and the key is
+    withheld unless both agree.
 
     PARAMETERS
     url: The URL about to be requested.
@@ -473,8 +502,12 @@ def _request_headers(url, headers, api_key):
         base = _origin(api_key[0])
         # Determine if the key may go to this URL: https, with the same scheme, host and port as the base URL
         if base[0] == "https" and _origin(url) == base:
-            # Trusted origin; send the key
-            out["X-Api-Key"] = api_key[1]
+            # Same origin as written; get the origin requests would connect to
+            sent = _sent_origin(url)
+            # Determine if requests would connect to an origin, and to the same one as for the base URL
+            if sent is not None and sent == _sent_origin(api_key[0]):
+                # Both readings agree; send the key
+                out["X-Api-Key"] = api_key[1]
     # Return
     return out
 
