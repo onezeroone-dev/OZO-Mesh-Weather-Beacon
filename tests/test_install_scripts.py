@@ -8,9 +8,10 @@
 # License along with this program. If not, see <https://www.gnu.org/licenses/>.
 """Tests for install.sh and uninstall.sh.
 
-The scripts run under bash with every system command they call (apt-get, useradd, install, systemctl and
-the rest) replaced by a stub that records its arguments, and with OZO_MTW_ROOT pointing at a temporary
-folder, so nothing on the test machine is changed. Linux only: the scripts target Debian.
+The scripts run under bash with the commands in STUBBED (apt-get, useradd, systemctl and others) and the
+venv's pip replaced by a stub that records its arguments. The rest, such as mkdir, chmod and find, are real,
+but OZO_MTW_ROOT points at a temporary folder, so nothing on the test machine is changed. Linux only: the
+scripts target Debian.
 """
 
 import os
@@ -39,11 +40,28 @@ STUBBED = (
 )
 
 # Each stub logs its name and arguments; a few answer from environment variables the test sets. useradd copies
-# Debian's: with the user's group already there and no -g, it refuses with status 9 (seen on Debian 13).
+# Debian's: with the user's group already there and no -g, it refuses with status 9 (seen on Debian 13). python3
+# makes a few real folders and files, standing in for a venv, so the tests can check their modes; it answers only to
+# -m venv. install -d is real too: install.sh no longer calls it, but if it came back, the tests would see the folder
+# modes it sets. python3 and pip also list whatever group or others can write under /opt when root runs them.
 STUB = """#!/bin/sh
 printf '%s\\n' "$(basename "$0") $*" >> "$STUB_LOG"
 case "$(basename "$0")" in
-  id) if [ "$1" = "-u" ]; then echo "$STUB_UID"; else exit "$STUB_USER_MISSING"; fi ;;
+  python3|pip) find "$OZO_MTW_ROOT/opt/ozo-meshtastic-tw" ! -type l -perm /022 >> "$STUB_LOG.writable" ;;
+esac
+case "$(basename "$0")" in
+  id)
+    case "$1" in
+      -u) echo "$STUB_UID" ;;
+      -g) echo "$STUB_GID" ;;
+      *) exit "$STUB_USER_MISSING" ;;
+    esac ;;
+  install) if [ "$1" = "-d" ]; then exec /usr/bin/install "$@"; fi ;;
+  python3)
+    if [ "$1 $2" != "-m venv" ]; then echo "python3: unexpected arguments: $*" >&2; exit 1; fi
+    mkdir -p "$3/bin" "$3/lib"
+    : > "$3/lib/module.py"
+    if [ ! -e "$3/bin/pip" ]; then cp "$0" "$3/bin/pip"; fi ;;
   getent) exit "$STUB_GROUP_MISSING" ;;
   useradd)
     case " $* " in
@@ -51,7 +69,7 @@ case "$(basename "$0")" in
       *) if [ "$STUB_GROUP_MISSING" -eq 0 ]; then echo "useradd: group exists, use -g" >&2; exit 9; fi ;;
     esac ;;
   stat) echo "$STUB_STAT_GROUP" ;;
-  runuser) exit "$STUB_RUNUSER_RC" ;;
+  runuser) if [ "$4" = "test" ]; then exit "$STUB_LOCKED_OUT"; else exit "$STUB_RUNUSER_RC"; fi ;;
   pip) if [ "$1" = "freeze" ]; then printf '%s\\n' "$STUB_FREEZE"; fi ;;
   systemctl) if [ "$1" = "list-unit-files" ]; then exit "$STUB_UNIT_MISSING"; fi ;;
 esac
@@ -94,17 +112,19 @@ class ScriptBehaviourTests(unittest.TestCase):
         self.bin.mkdir()
         for name in STUBBED:
             self._executable(self.bin / name, STUB)
-        # The venv's pip is called by path, so it needs a stub inside the fake root.
+        # Most tests are re-runs over an existing venv, whose pip is called by path, so it needs a stub there.
         self._executable(self.root / "opt/ozo-meshtastic-tw/venv/bin/pip", STUB)
         self.env = {
             "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '/usr/bin:/bin')}",
             "OZO_MTW_ROOT": str(self.root),
             "STUB_LOG": str(self.log),
             "STUB_UID": "0",
+            "STUB_GID": str(self.tmp.stat().st_gid),
             "STUB_USER_MISSING": "0",
             "STUB_GROUP_MISSING": "2",
             "STUB_STAT_GROUP": "ozo-meshtastic",
             "STUB_RUNUSER_RC": "0",
+            "STUB_LOCKED_OUT": "0",
             "STUB_UNIT_MISSING": "0",
             "STUB_FREEZE": "meshtastic==2.7.0\nrequests==2.33.0",
         }
@@ -316,7 +336,129 @@ class ScriptBehaviourTests(unittest.TestCase):
         result, calls = self._run("install.sh", STUB_RUNUSER_RC="1")
         self.assertEqual(result.returncode, 1)
         self.assertIn("Radio check failed", result.stderr)
+        self.assertNotIn("can't read or run its files", result.stderr)
         self.assertFalse([c for c in calls if c.startswith("systemctl") or "ozo-meshtastic-tw.service" in c])
+
+    def test_locked_out_service_user_is_not_reported_as_a_radio_failure(self):
+        # A folder the operator set to 0700 stops the service user starting Python; the radios aren't the problem.
+        result, calls = self._run("install.sh", STUB_RUNUSER_RC="1", STUB_LOCKED_OUT="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Radio check failed", result.stderr)
+        dest = f"{self.root}/opt/ozo-meshtastic-tw"
+        config = f"{self.root}/etc/ozo-meshtastic-tw/config.json"
+        self.assertIn("The service user ozo-meshtastic can't read or run its files", result.stderr)
+        self.assertIn(f"sudo namei -l {dest}/venv/bin/python {dest}/check_radios.py {config}", result.stderr)
+        probe = (
+            f"runuser -u ozo-meshtastic -- test -x {dest}/venv/bin/python -a -r {dest}/check_radios.py -a -r {config}"
+        )
+        self.assertIn(probe, calls)
+        self.assertFalse([c for c in calls if c.startswith("systemctl") or "ozo-meshtastic-tw.service" in c])
+
+    def _mode(self, path):
+        return stat.S_IMODE((self.root / path).stat().st_mode)
+
+    def test_first_install_creates_the_folders_and_copies_the_code(self):
+        # setUp makes a venv for the re-run tests; without it, install.sh must make every folder itself. The umask
+        # is strict and STUB_GID matches no file, so neither luck nor the venv repair can give the modes.
+        shutil.rmtree(self.root)
+        self.root.mkdir()
+        result, calls = self._run("install.sh", umask=0o077, STUB_USER_MISSING="1", STUB_GID="4294967294")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in ("opt/ozo-meshtastic-tw", "etc/ozo-meshtastic-tw", "opt/ozo-meshtastic-tw/venv"):
+            self.assertEqual(self._mode(path), 0o755, path)
+        code = " ".join(f"{REPO}/{name}" for name in ("ozo_meshtastic_tw.py", "check_radios.py", "requirements.txt"))
+        self.assertIn(f"install -m 0644 {code} {self.root}/opt/ozo-meshtastic-tw/", calls)
+
+    def test_install_ignores_a_strict_or_open_umask(self):
+        # The service user reads the venv as "others". STUB_GID matches no file here, so the repair of an older
+        # venv can't hide a missing umask.
+        venv = "opt/ozo-meshtastic-tw/venv/lib"
+        for umask in (0o027, 0o077, 0o022, 0o000):
+            with self.subTest(umask=oct(umask)):
+                shutil.rmtree(self.root / venv, ignore_errors=True)
+                shutil.rmtree(self.root / "etc", ignore_errors=True)
+                result, _ = self._run("install.sh", umask=umask, STUB_GID="4294967294")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self._mode("etc/ozo-meshtastic-tw"), 0o755)
+                self.assertEqual(self._mode(venv), 0o755)
+                self.assertEqual(self._mode(f"{venv}/module.py"), 0o644)
+
+    def _existing_venv(self, folder_mode, file_mode):
+        # A venv with these modes; its bin/python links to a file outside it, as a real venv's does. The outside
+        # file's mode is one that both go-w and go+rX would change.
+        outside = self.tmp / "system-python"
+        outside.write_text("", encoding="utf-8")
+        outside.chmod(0o722)
+        venv = self.root / "opt/ozo-meshtastic-tw/venv"
+        shutil.rmtree(venv)
+        self._executable(venv / "bin/pip", STUB)
+        (venv / "bin/python").symlink_to(outside)
+        (venv / "lib").mkdir()
+        (venv / "lib/module.py").write_text("", encoding="utf-8")
+        (venv / "lib/module.py").chmod(file_mode)
+        for path in (venv / "lib", venv / "bin/pip", venv / "bin", venv):
+            path.chmod(folder_mode)
+        return outside
+
+    def _assert_venv_modes(self, folder_mode, file_mode, outside):
+        venv = "opt/ozo-meshtastic-tw/venv"
+        for path in (venv, f"{venv}/bin", f"{venv}/bin/pip", f"{venv}/lib"):
+            self.assertEqual(self._mode(path), folder_mode, path)
+        self.assertEqual(self._mode(f"{venv}/lib/module.py"), file_mode)
+        self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o722, "a link's target must not change")
+
+    def test_rerun_repairs_a_venv_made_under_a_strict_umask(self):
+        # As umask 027 and 077 leave it.
+        for folder_mode, file_mode in ((0o750, 0o640), (0o700, 0o600)):
+            with self.subTest(mode=oct(folder_mode)):
+                outside = self._existing_venv(folder_mode, file_mode)
+                result, _ = self._run("install.sh")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self._assert_venv_modes(0o755, 0o644, outside)
+
+    def test_rerun_removes_write_access_from_an_existing_venv(self):
+        # As umask 000 and 002 leave it, then an operator's own group: it loses write access but keeps read access.
+        # STUB_GID matches no file, so the repair of a stricter venv can't change the modes.
+        for before, after in (
+            ((0o777, 0o666), (0o755, 0o644)),
+            ((0o775, 0o664), (0o755, 0o644)),
+            ((0o770, 0o660), (0o750, 0o640)),
+        ):
+            with self.subTest(mode=oct(before[0])):
+                outside = self._existing_venv(*before)
+                result, _ = self._run("install.sh", STUB_GID="4294967294")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self._assert_venv_modes(*after, outside)
+
+    def test_rerun_removes_write_access_before_root_runs_python_or_pip(self):
+        # Closing the folders afterwards is too late: another account could have changed what root had just run.
+        self._existing_venv(0o777, 0o666)
+        (self.root / "opt/ozo-meshtastic-tw").chmod(0o777)
+        result, calls = self._run("install.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len([c for c in calls if c.startswith(("python3 ", "pip "))]), 4)
+        writable = Path(f"{self.log}.writable").read_text(encoding="utf-8")
+        self.assertEqual(writable, "", "writable by group or others when root ran python3 or pip")
+
+    def test_rerun_leaves_a_venv_in_the_operators_own_group_alone(self):
+        # For example root:ozo-meshtastic 0750, which the service user can read.
+        outside = self._existing_venv(0o750, 0o640)
+        result, _ = self._run("install.sh", STUB_GID="4294967294")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._assert_venv_modes(0o750, 0o640, outside)
+
+    def test_rerun_only_removes_write_access_from_existing_folders(self):
+        # A mode the operator tightened stays; write access for other accounts goes, because root runs pip in there.
+        self._existing_config()
+        folders = ("opt/ozo-meshtastic-tw", "etc/ozo-meshtastic-tw")
+        for before, after in ((0o700, 0o700), (0o750, 0o750), (0o770, 0o750), (0o775, 0o755), (0o777, 0o755)):
+            with self.subTest(mode=oct(before)):
+                for folder in folders:
+                    (self.root / folder).chmod(before)
+                result, _ = self._run("install.sh")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for folder in folders:
+                    self.assertEqual(self._mode(folder), after, folder)
 
     def test_uninstall_keeps_config_unless_purged(self):
         config = self._existing_config()

@@ -44,14 +44,26 @@ if ! id ozo-meshtastic >/dev/null 2>&1; then
     useradd --system --no-create-home --shell /usr/sbin/nologin -G dialout ozo-meshtastic
   fi
 fi
-# Create the code and config folders, copy the code and create the virtual environment
-install -d "$DEST" "$CONF"
+# Use the usual umask from here on; under a stricter one the service user could not read the virtual environment
+umask 022
+# Create the code and config folders; mkdir leaves an existing folder's mode alone, so one the operator tightened stays tight
+mkdir -p "$DEST" "$CONF"
+# Remove write access for group and others, which an existing folder may have; root runs pip inside $DEST
+chmod go-w "$DEST" "$CONF"
+# Determine if a venv already exists
+if [ -d "$DEST/venv" ]; then
+  # Venv exists; remove write access for group and others inside it too, before root runs its Python and pip; skip links
+  find "$DEST/venv" ! -type l -perm /022 -exec chmod go-w {} +
+fi
+# Copy the code and create the virtual environment
 install -m 0644 "$SRC/ozo_meshtastic_tw.py" "$SRC/check_radios.py" "$SRC/requirements.txt" "$DEST/"
 python3 -m venv "$DEST/venv"
 # Upgrade pip first; the venv's bundled pip is often older than PyPI's, with known vulnerabilities, and runs as root next
 "$DEST/venv/bin/pip" install --upgrade pip
 # Install the dependencies; --upgrade takes the newest versions requirements.txt allows, security fixes included
 "$DEST/venv/bin/pip" install --upgrade -r "$DEST/requirements.txt"
+# Repair a venv made under a stricter umask; skip links, which lead to the system's Python, and the operator's own groups
+find "$DEST/venv" ! -type l -group "$(id -g)" -exec chmod go+rX {} +
 # Record the exact versions now in the venv (pip included), for pip-audit and to show what an upgrade changed
 FREEZE="$DEST/requirements-installed.txt"
 "$DEST/venv/bin/pip" freeze --all > "$FREEZE.new"
@@ -86,8 +98,15 @@ else
 fi
 # Determine if the GPS and LoRa check fails as the service user
 if ! runuser -u ozo-meshtastic -- "$DEST/venv/bin/python" "$DEST/check_radios.py" --config "$CONF/config.json"; then
-  # Check failed; stop before installing the service
-  echo "Radio check failed; the service was not installed. Fix the problem (see above) and re-run." >&2
+  # Check failed; determine if the service user can run Python and read the check and the config
+  if runuser -u ozo-meshtastic -- test -x "$DEST/venv/bin/python" -a -r "$DEST/check_radios.py" -a -r "$CONF/config.json"; then
+    # Service user has access, so the check itself failed
+    echo "Radio check failed; the service was not installed. Fix the problem (see above) and re-run." >&2
+  else
+    # Service user is locked out, for example by a folder mode of 0700; say how to see the permissions
+    echo "The service user ozo-meshtastic can't read or run its files; the service was not installed. Fix the permissions and re-run. To see them: sudo namei -l $DEST/venv/bin/python $DEST/check_radios.py $CONF/config.json" >&2
+  fi
+  # Stop before installing the service
   exit 1
 fi
 # Install and enable the unit; it is not started

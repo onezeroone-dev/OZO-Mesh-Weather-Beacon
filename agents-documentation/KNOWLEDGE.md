@@ -10,9 +10,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
   `.venv\Scripts\python -m pip install -r requirements-dev.txt` (dev tools
   pinned there; deployed deps in `requirements.txt` stay unpinned, D5).
   Lint and types: `ruff check .`, `ruff format --check .`, `mypy` (settings
-  in `pyproject.toml`). **Verified** 2026-12-26 (Contesta, with the F-1 fix): Windows 3.14 541
-  passed, 26 skipped (25 Linux-only installer tests, 1 ShellCheck); WSL
-  Debian 3.13.5 567 passed, as a normal user.
+  in `pyproject.toml`). **Verified** 2026-12-26 (Contesta, with the installer fixes): Windows 3.14 542
+  passed, 34 skipped (33 Linux-only installer tests, 1 ShellCheck); WSL
+  Debian 3.13.5 576 passed, as a normal user.
   The old `python -m unittest discover -s tests` still runs the
   unittest-style tests only. No Python 3.13 on this Windows machine; use WSL
   Debian or the lab VM for 3.13, on a separate copy (the `/mnt/c` checkout

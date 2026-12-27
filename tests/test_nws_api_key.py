@@ -11,6 +11,7 @@
 import copy
 import json
 import logging
+import socket
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +119,8 @@ def connection_target(monkeypatch: pytest.MonkeyPatch, url: str) -> tuple[str, s
     """
     Sends url through the real requests and urllib3 code up to the point where a connection would be opened, and
     returns the scheme, host and port of that connection. Nothing reaches the network: the step that opens the
-    connection is replaced, and a URL that gets no further than requests fails the test.
+    connection is replaced, and a URL that gets no further than requests fails the test. If a later requests or
+    urllib3 opens connections another way, the test fails before any name lookup or connection.
     """
 
     def refuse_to_connect(
@@ -126,7 +128,12 @@ def connection_target(monkeypatch: pytest.MonkeyPatch, url: str) -> tuple[str, s
     ) -> Any:
         raise Connected(scheme, host, port)
 
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("requests reached the socket layer without PoolManager.connection_from_host")
+
     monkeypatch.setattr("urllib3.PoolManager.connection_from_host", refuse_to_connect)
+    monkeypatch.setattr(socket, "getaddrinfo", fail)
+    monkeypatch.setattr(socket.socket, "connect", fail)
     with requests.Session() as session:
         # No proxy or other settings from the environment, so the connection asked for is the URL's own
         session.trust_env = False
@@ -189,8 +196,8 @@ def test_key_still_goes_to_an_api_url_with_an_international_host_name() -> None:
     ],
 )
 def test_request_headers_withhold_the_key_from_a_url_requests_refuses(url: str) -> None:
-    assert app._sent_origin(url) is None
     assert app._request_headers(url, AGENT, (NWS, API_KEY)) == AGENT
+    assert app._sent_origin(url) is None
 
 
 def test_two_urls_requests_refuses_do_not_count_as_the_same_origin() -> None:

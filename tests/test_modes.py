@@ -10,6 +10,7 @@
 
 import json
 import logging
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -248,6 +249,31 @@ def test_check_without_any_location_fails_noaa(capsys: pytest.CaptureFixture[str
 
 
 # dry_run
+@pytest.fixture
+def dry_run_clock() -> Iterator[Mock]:
+    """Fixes the program's clock, so no dry_run test depends on the day it runs; yields the mock of datetime.now."""
+    fake_datetime = Mock(wraps=datetime)
+    fake_datetime.now.side_effect = lambda tz=None: datetime(2026, 12, 25, 19, 30, tzinfo=tz)
+    with patch.object(app, "datetime", fake_datetime):
+        yield fake_datetime.now
+
+
+def test_dry_run_passes_the_next_broadcast_after_now(example_config: dict[str, Any], dry_run_clock: Mock) -> None:
+    # The returned time isn't one the schedule would give, so it can only have come from next_run
+    following = datetime(2026, 12, 26, 3, 17, tzinfo=UTC)
+    built = {"texts": ["ozotest-zz"], "time_source": "GPS time", "failed": []}
+    with (
+        patch.object(app, "next_run", return_value=following) as next_run,
+        patch.object(app, "build_messages", return_value=built) as build,
+    ):
+        assert app.dry_run(example_config, DENVER) == 0
+    # The clock was read once, in UTC
+    dry_run_clock.assert_called_once_with(UTC)
+    next_run.assert_called_once_with(example_config["schedule"], datetime(2026, 12, 25, 19, 30, tzinfo=UTC), DENVER)
+    build.assert_called_once_with(example_config, DENVER, following, allow_clock_fallback=True)
+
+
+@pytest.mark.usefixtures("dry_run_clock")
 def test_dry_run_prints_each_message_with_its_size(
     example_config: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -264,6 +290,7 @@ def test_dry_run_prints_each_message_with_its_size(
     ]
 
 
+@pytest.mark.usefixtures("dry_run_clock")
 def test_dry_run_warns_about_the_clock_and_failed_lookups(
     example_config: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -278,6 +305,7 @@ def test_dry_run_warns_about_the_clock_and_failed_lookups(
     ]
 
 
+@pytest.mark.usefixtures("dry_run_clock")
 def test_dry_run_never_opens_the_radio(example_config: dict[str, Any]) -> None:
     built = {"texts": ["ozotest-zz"], "time_source": "GPS time", "failed": []}
     with (

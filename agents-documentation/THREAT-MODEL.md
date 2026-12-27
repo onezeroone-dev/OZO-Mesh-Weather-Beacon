@@ -151,7 +151,7 @@ agreed on 2026-12-26.
 | # | Risk accepted | Why | Accepted | Reopen when |
 |---|---|---|---|---|
 | 1 | The installer runs `pip` as root and takes the newest version of every Python dependency from PyPI on each run, with no pinned version, hash or lock file (D5; rated Medium as M-3 on 2026-12-25; D8.1, D8.2). | The human's choice: installs follow upstream fixes without a release of this repo. Lighter steps were taken: the installed-versions record, `pip-audit` advice in SECURITY.md, `pip` upgraded first (D8.16), Dependabot alerts (D8.12). | 2026-12-19; M-3 answered 2026-12-25 | An upstream release breaks a deployed host, or the supply-chain risk is rated high (D5); a package in the installed list is reported malicious or taken over; the installer starts to run unattended (a timer, an automatic update); `requirements.txt` gains a dependency. |
-| 2 | **Deferred, not accepted:** `pip` may build a dependency from source, which runs that package's build code as root. `--only-binary=:all:` would stop it (D8.1). | Nobody has checked that every dependency has a ready-built package for the Raspberry Pi; without one the install would fail. | Deferred 2026-12-25 | The bench check shows whether every dependency has one (D8). Then the human decides, and this row leaves the table or becomes an accepted risk. |
+| 2 | **Deferred, not accepted:** `pip` may build a dependency from source, which runs that package's build code as root. `--only-binary=:all:` would stop that build step and nothing else: an installed package's own code still runs as root when the installer next starts the virtual environment's Python (row 1) (D8.1). | Nobody has checked that every dependency has a ready-built package for the Raspberry Pi; without one the install would fail. | Deferred 2026-12-25 | The bench check shows whether every dependency has one (D8). Then the human decides, and this row leaves the table or becomes an accepted risk. |
 | 3 | The published installer and uninstaller honour `OZO_MTW_ROOT`, a test-only prefix for every path they touch (D8.4). | The installer tests need it. It's empty by default and warns when set, and setting it means controlling root's environment, which is out of scope. | 2026-12-25 | Something starts the installer with an environment passed on from a less trusted party (a package script, a one-line web installer, a pipeline), or the variable starts to do more than prefix paths. |
 | 4 | In TCP mode, meshtasticd's port 4403 accepts anyone who reaches it, and this repo handles that by advice only (SECURITY.md; rated Medium as M-2 on 2026-12-25). | meshtasticd is other people's software, and this repo neither installs nor configures it. A warning from `--check` when the port answers on a non-local address would be new code and a false alarm behind a firewall on another device. | 2026-12-26 | meshtasticd gains a bind address or a sign-in, or this repo starts to install or configure meshtasticd. |
 | 5 | The service account controls the whole radio (channel keys, settings, sending) and, through the `dialout` group, every serial device on the host. | No fix exists today: Meshtastic has no send-only client, and nothing tested limits the unit to the radio's own device. | 2026-12-26 | Meshtastic offers a send-only client, or a way to limit the unit to the radio's own device is found that survives the bench check. |
@@ -178,18 +178,24 @@ agreed on 2026-12-26.
   JSON in the forecast's shape. No change: limiting links to the
   configured host would break the beacon the day NWS moves a link.
 - **Informational (N-4):** `--only-binary` (row 2) would stop build code
-  only; installed packages still run code as root at `install.sh:57` and
+  only; installed packages still run code as root at `install.sh:69` and
   on each re-run. On 32-bit Raspberry Pi OS, piwheels.org may be a second
   package source (to confirm at the bench check).
-- **Informational (N-5):** `install -d` at `install.sh:48` sets
+- **Informational (N-5), fixed 2026-12-26:** the installer used to set
   `/etc/ozo-meshtastic-tw` and `/opt/ozo-meshtastic-tw` back to 0755 on
-  every run, so a folder mode the operator tightened is undone. The
-  config file itself keeps 0640. No attacker.
+  every run, undoing a mode the operator had tightened. It now leaves
+  existing folders' modes alone, except that it removes write access for
+  group and others (`install.sh:50` and `:52`), because root runs `pip`
+  in the `/opt` one; it does the same inside an existing virtual
+  environment (`install.sh:56`) before running its Python. That can't undo
+  a file already swapped: delete the `venv` folder and re-run if it was
+  really exposed. If the service account can't enter a folder, the
+  installer stops and says so. No attacker.
 - **Informational (N-6):** a config whose group is `dialout` is left
-  alone (`install.sh:75`), so every `dialout` member can read the
+  alone (`install.sh:87`), so every `dialout` member can read the
   coordinates, the email address and any key. Only an operator's own
   `chgrp` produces that state. Out of scope (against the documentation).
-- **Informational (N-7):** the installer's radio check (`install.sh:88`)
+- **Informational (N-7):** the installer's radio check (`install.sh:100`)
   runs the Meshtastic library as the service account outside the unit's
   sandbox, once per run. Precondition: a dependency already taken over,
   which by then has run as root (N-4).

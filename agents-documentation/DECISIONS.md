@@ -190,3 +190,24 @@ supersedes the old one, and note that in the old entry.
 - **Revisit if:** a requests or urllib3 upgrade makes the premise tests
   in `tests/test_nws_api_key.py` fail (they check where requests really
   connects).
+
+## D11: The installer keeps folder modes, closes write access (2026-12-26)
+
+- **Decision (the human):** a re-run of `install.sh` keeps the modes of
+  the existing `/opt` and `/etc` folders, but removes write access for
+  group and others, there and inside an existing virtual environment. A
+  folder the service account can't enter (0700 `root:root`) stops the
+  installer with a message instead of being reopened.
+- **Why:** the old `install -d` undid a mode the operator had tightened
+  (PaulBlart N-5), but it also closed folders left open, and root runs
+  Python and pip in there. Contesta found the virtual environment itself
+  was never closed (her N4).
+- **Same change, a plain bug:** the script sets `umask 022`, and repairs a
+  virtual environment made under a stricter one; before, an install under
+  umask 027 failed with "Radio check failed".
+- **Consequence:** an upgrade over a 0700 folder, which used to work, now
+  stops until the operator fixes the mode.
+- **Not covered:** a file already swapped, or one another account owns,
+  inside the virtual environment. Cure: delete `venv` and re-run.
+- **Threat-model row 2** (`--only-binary`): reworded the same day, the
+  human's yes to PaulBlart's wording 1.

@@ -2,6 +2,16 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-26 (third session: before the bench check)
+
+- Agents: the consultant, Snakey, Linny, Lawra, Commela, Contesta.
+- Snakey closed Contesta's G1 to G3 (test-only). Linny fixed the two
+  installer bugs and closed a write-access gap Contesta found (D11).
+- Lawra allowed three of Commela's four README edits, applied; the fourth
+  (the photo frame's "Waveshare's") needs no change.
+- Contesta: audit of 53 mutants, then a final run; IDs in her report,
+  `claude/reviews/2026-12-26-contesta-ozo-mesh-weather-beacon-f1.md`.
+
 ## 2026-12-26 (second session: pre-release security review)
 
 - Agents: the consultant, PaulBlart (two rounds), Snakey, Commela, Contesta.
