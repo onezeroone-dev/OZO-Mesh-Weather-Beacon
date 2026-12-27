@@ -54,4 +54,7 @@ stays internal: the root README's Acknowledgements credit only Claude
 - PaulBlart (2026-12-26): threat model; pre-release security review, two rounds
 - Snakey (2026-12-26): the API key fix (F-1) and the clock-dependent tests
 - Commela (2026-12-26): read of the trademark edits; the `--dry-run` passage
+- Linny (2026-12-26): installer umask and folder modes (D11)
+- Contesta (2026-12-26): audits of the F-1 fix and the installer fixes
+- Lawra (2026-12-26): answers on the README wording
 - Contesta (2026-12-26): suite run and audit of the F-1 and clock tests
